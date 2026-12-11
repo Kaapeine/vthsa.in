@@ -1,5 +1,5 @@
 ---
-title: 'OpenVLA: An Open-Source Vision-Language-Action Model'
+title: 'Talk: OpenVLA'
 description: 'Slides and speaker notes for a talk introducing vision-language-action (VLA) robot models, built around the OpenVLA paper.'
 externalUrl: '/talks/openvla/'
 onlyLink: true
