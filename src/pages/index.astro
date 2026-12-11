@@ -1,7 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SITE_DESCRIPTION, SITE_TITLE } from '../consts';
+import { SITE_DESCRIPTION } from '../consts';
 
 function fmtDate(d: Date): string {
   const dd = String(d.getDate()).padStart(2, '0');
@@ -65,7 +65,7 @@ const recent = items
   .slice(0, 5);
 ---
 
-<BaseLayout title={SITE_TITLE} description={SITE_DESCRIPTION}>
+<BaseLayout title="Vathsa" description={SITE_DESCRIPTION}>
   <p>
     I'm Vathsa, a Robotics Engineer currently living in Bangalore, India.
     Outside of work, I make music on Ableton and play guitar.
