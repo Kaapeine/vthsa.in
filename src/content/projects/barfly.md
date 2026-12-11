@@ -2,7 +2,7 @@
 title: 'BarFly - LRU Cache Style Bookmarks Bar'
 description: 'A browser extension that manages your bookmarks toolbar to show you your most recently used ones'
 externalUrl: 'https://addons.mozilla.org/en-US/firefox/addon/barfly/'
-thumbnailImage: 'barfly.png'
+thumbnailImage: '/barfly.png'
 date: 2026-06-28
 tags: ['browser-extension', 'typescript']
 ---
