@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="/talks/openvla/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenVLA: An Open-Source Vision-Language-Action Model</title>
+<meta name="claude:search" content="A talk deck and speaker notes on one page for an introduction to vision-language-action (VLA) robot models. Slides view shows one 16:9 slide at a time with arrow keys, swipe and a slide-only full screen; Notes view lists the talk notes and Q&amp;A prep for every slide, readable on a phone. Off-white pages with serif type, like a keynote with its script alongside.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap">
+<style>
+/* VOICE: a speaker's working copy; calm, legible, the slides do the showing.
+   IDEA: a keynote file with its script kept as a separate, phone-sized booklet.
+   PICTURE: the 16:9 slide itself, as large as the screen allows.
+   COLOUR and TYPE: off-white paper, near-black ink, one deep blue accent; Newsreader serif throughout.
+   LAYOUT: Slides = one slide filling the view; Notes = a single column of notes, one card per slide. */
+:root{color-scheme:light dark;--bg:light-dark(#f7f5f0,#15171c);--panel:light-dark(#fffefb,#1e2128);--ink:light-dark(#1b1d23,#ecebe6);--soft:light-dark(#585c66,#a9adb6);--line:light-dark(#e3dfd6,#30343d);--blue:light-dark(#2342c9,#8ea4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 Newsreader,Georgia,serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px max(3vw,12px);background:var(--bg);border-bottom:1px solid var(--line)}
+.bar h1{font:600 20px/1.2 Newsreader,Georgia,serif;margin:0;flex:1 1 220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:600 16px Newsreader,Georgia,serif;min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pos{font:500 16px Newsreader,Georgia,serif;color:var(--soft);min-width:3.5em;text-align:center}
+body.notesview .slidectl{display:none}
+</style>
+<header class="bar">
+  <h1>OpenVLA: An Open-Source Vision-Language-Action Model</h1>
+  <div class="ctl">
+    <span class="ctl slidectl">
+      <button id="bPrev" aria-label="Previous slide">←</button>
+      <span class="pos" id="pos"></span>
+      <button id="bNext" aria-label="Next slide">→</button>
+      <button id="bFull">Full screen</button>
+    </span>
+    <button id="bToc" aria-expanded="false" aria-controls="toc">Contents</button>
+    <button id="bSlides" aria-pressed="true">Slides</button>
+    <button id="bNotes" aria-pressed="false">Notes</button>
+  </div>
+</header>
+
+<style>
+.toc{position:fixed;z-index:6;top:var(--barh,65px);right:max(3vw,12px);width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - var(--barh,65px) - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 18px 40px -20px rgba(0,0,0,.5)}
+.toc[hidden]{display:none}
+.toc .tsec{font:600 15px Newsreader,Georgia,serif;color:var(--soft);margin:10px 10px 4px}
+.toc .tsec:first-child{margin-top:4px}
+.toc a{display:flex;gap:10px;align-items:baseline;padding:10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:17px;line-height:1.3}
+.toc a:hover,.toc a:focus-visible{background:var(--bg);outline:none}
+.toc a[aria-current=true]{background:var(--bg);box-shadow:inset 3px 0 0 var(--blue)}
+.toc a b{font-weight:600;color:var(--blue);min-width:1.6em}
+</style>
+<nav class="toc" id="toc" hidden aria-label="Contents"></nav>
+
+<style>
+/* Slides view: one unit at a time, sized to the space left under the bar */
+.units{margin:0 auto}
+.unit .notes{display:none}
+body:not(.notesview) .unit{display:none}
+body:not(.notesview) .unit.cur{display:grid;place-items:center;height:calc(100dvh - var(--barh,65px));padding:12px;container-type:size}
+.frame{position:relative;aspect-ratio:16/9;width:min(100cqw,calc(100cqh * 16 / 9));overflow:hidden;border-radius:6px;box-shadow:0 0 0 1px var(--line),0 14px 34px -20px rgba(0,0,0,.45)}
+#units:fullscreen{background:#000}
+#units:fullscreen .unit.cur{height:100vh;padding:0}
+#units:fullscreen .frame{border-radius:0;box-shadow:none}
+
+/* The slide canvas: authored at 1280x720, scaled to its frame */
+.slide{position:absolute;top:0;left:0;width:1280px;height:720px;transform-origin:0 0;transform:scale(var(--k,1));
+  padding:72px 88px;background:#f8f6f1;color:#1b1d23;font:30px/1.4 Newsreader,Georgia,serif;display:flex;flex-direction:column;overflow:hidden}
+.slide h2{font:600 64px/1.05 Newsreader,Georgia,serif;margin:0 0 32px;text-wrap:balance;letter-spacing:-.01em}
+.slide p{margin:0 0 16px}
+.slide .sub{font-size:34px;font-style:italic;color:#4a4e58}
+.slide.title{justify-content:center}
+.slide.title h2{font-size:76px;margin-bottom:28px;max-width:1104px}
+.slide .who{position:absolute;left:88px;bottom:56px;font-size:24px;color:#4a4e58}
+.slide .ph{font-style:italic;color:#8a8d95}
+/* Evolving block diagram: camera in, box, motion out */
+.slide .dg{display:grid;grid-template-columns:150px 48px minmax(0,1fr) 48px 150px;align-items:center;height:var(--dgh,380px);margin-top:8px}
+.slide .io{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:22px;line-height:1.2;text-align:center}
+.slide .ins{display:flex;flex-direction:column;gap:20px}
+.slide .ins svg{width:64px;height:48px}
+.slide .io svg{width:96px;height:72px}
+.slide .ar{text-align:center;color:#2342c9;font-size:36px}
+.slide .mid{display:flex;align-items:center;height:100%}
+.slide .b{flex:1;align-self:center;border:2px solid #1b1d23;background:#fffefb;border-radius:12px;padding:14px 10px;font-size:22px;line-height:1.2;text-align:center;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.slide .b.l{background:#dfe5fb;border-color:#2342c9;color:#14286f}
+.slide .b.tall{align-self:stretch;font-size:32px}
+.slide .b small{font-size:22px;font-style:italic;color:#3a4a8a}
+.slide .b.q{align-self:stretch;border:2px dashed #8a8d95;background:transparent;font-size:120px;color:#8a8d95}
+.slide .sa{flex:none;width:26px;text-align:center;color:#2342c9;font-size:24px}
+.slide .row2{display:grid;grid-template-columns:150px 48px minmax(0,1fr) 48px 150px;align-items:center;margin-top:16px;padding-top:16px;border-top:1px solid #d9d4c8}
+.slide .row2 .lab{grid-column:1/-1;font-size:22px;color:#4a4e58;margin-bottom:12px}
+.slide .row2 .b{min-height:84px}
+.slide .ex{font-size:22px;line-height:1.35;color:#4a4e58;margin-top:18px;max-width:1104px}
+.slide .ex b{color:#1b1d23;font-weight:600}
+.slide .dg2{display:grid;grid-template-columns:150px 40px 250px 40px minmax(0,1fr) 40px 150px;grid-template-rows:1fr 1fr;grid-template-areas:"p l1 l1 l1 pol a4 arm" "t a2 enc a3 pol a4 arm";align-items:center;height:330px;margin-top:8px;row-gap:16px}
+.slide .dg2 .ins svg,.slide .dg2 .io svg{width:72px;height:54px}
+.slide .dg2 .line{display:flex;align-items:center;color:#2342c9;font-size:36px}
+.slide .dg2 .line span{flex:1;height:2px;background:#2342c9;margin-right:-6px}
+.slide .dg2 .ar{text-align:center;color:#2342c9;font-size:36px}
+.slide table.ppl{border-collapse:collapse;font-size:22px;width:100%}
+.slide .ppl th{text-align:left;font-weight:600;color:#4a4e58;border-bottom:2px solid #1b1d23;padding:6px 12px 8px 0}
+.slide .ppl td{padding:5px 12px 5px 0;border-bottom:1px solid #d9d4c8}
+.slide .ppl th:nth-child(n+3),.slide .ppl td:nth-child(n+3){text-align:center;width:110px}
+.slide .ppl td:first-child{width:90px;color:#4a4e58}
+.slide .ppl i{display:inline-block;width:16px;height:16px;border-radius:50%;background:#2342c9;vertical-align:-1px}
+/* Fixed-geometry block diagram: perception and arm sit at the same spot on every slide */
+.slide .st{position:relative;height:360px;margin-top:8px;flex:none}
+.slide .st>*{position:absolute;box-sizing:border-box}
+.slide .st .io{width:150px;left:0;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:22px;line-height:1.2;text-align:center}
+.slide .st .io svg{width:72px;height:54px}
+.slide .st .pin{top:106px}.slide .st .tin{top:243px}.slide .st .arm{left:954px;top:106px}
+.slide .st .a{width:48px;height:40px;line-height:40px;margin-top:-20px;text-align:center;color:#2342c9;font-size:36px}
+.slide .st .line{height:40px;margin-top:-20px;display:flex;align-items:center;color:#2342c9;font-size:36px}
+.slide .st .line span{flex:1;height:2px;background:#2342c9;margin-right:-6px}
+.slide .st .mid{left:198px;width:708px;top:90px;height:120px;display:flex;align-items:stretch}
+.slide .st .mid .b{min-height:0}
+.slide .st .mid .sa{align-self:center}
+.slide .st .tallb{left:198px;width:708px;top:0;height:360px}
+.slide .st .b{min-height:0}
+.slide .st .tallb{font-size:32px}
+.slide .st .q{font-size:120px}
+.slide .vwrap{flex:1;display:flex;justify-content:center;align-items:center;min-height:0}
+.slide .vwrap video{height:100%;max-height:470px;aspect-ratio:16/9;border-radius:10px;background:#1b1d23;display:block}
+.slide h2.vt{font-size:58px;white-space:nowrap;margin-bottom:20px}
+.slide .vs{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.slide .vs figure{margin:0}
+.slide .vs .vl{font-size:22px;white-space:nowrap;margin:0 0 10px;color:#1b1d23}
+.slide .vs .ok{color:#1f6f3f;font-weight:600}.slide .vs .bad{color:#b3261e;font-weight:600}
+.slide .vs video{width:100%;height:390px;border-radius:10px;background:#1b1d23;display:block;object-fit:cover}
+.slide ul.bul{margin:8px 0 0;padding-left:34px;font-size:32px;line-height:1.35}
+.slide ul.bul li{margin-bottom:20px}
+.slide table.cmp{border-collapse:collapse;font-size:23px;width:100%}
+.slide .cmp th{text-align:left;font-weight:600;padding:8px 14px;border-bottom:2px solid #1b1d23}
+.slide .cmp td{padding:9px 14px;border-bottom:1px solid #d9d4c8;vertical-align:top}
+.slide .cmp td:first-child{color:#4a4e58;width:190px;padding-left:0}
+.slide .cmp .us{background:#dfe5fb;color:#14286f}
+.slide .cmp th.us{color:#14286f}
+.slide .nums{display:grid;grid-template-columns:1fr 1fr;gap:34px 48px;margin-top:8px}
+.slide .nums.one{grid-template-columns:1fr;gap:22px}
+.slide .nums .n{font-size:64px;font-weight:600;line-height:1;margin:0 0 8px;color:#2342c9}
+.slide .nums .l{font-size:24px;line-height:1.35;margin:0;color:#4a4e58}
+.slide .two{display:grid;grid-template-columns:1fr 1fr;gap:56px}
+.slide .cap{font-size:26px;font-weight:600;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid #1b1d23}
+.slide .bt{font-size:20px;font-style:italic;color:#4a4e58;margin:10px 0 6px}
+.slide .br{display:grid;grid-template-columns:200px 1fr 74px;align-items:center;gap:10px;font-size:20px;margin-bottom:6px}
+.slide .br .bn{color:#4a4e58;line-height:1.15}
+.slide .br .bb{height:22px;background:#ece8de;border-radius:4px;overflow:hidden}
+.slide .br .bb i{display:block;height:100%;background:#a9adb6}
+.slide .br.us .bb i{background:#2342c9}
+.slide .br.us .bn,.slide .br.us .bv{color:#14286f;font-weight:600}
+.slide .br .bv{text-align:right}
+.slide table.tkz{border-collapse:collapse;font-size:23px;width:100%}
+.slide .tkz th{text-align:left;font-weight:600;padding:6px 12px;border-bottom:2px solid #1b1d23;color:#4a4e58}
+.slide .tkz td{padding:5px 12px;border-bottom:1px solid #d9d4c8}
+.slide .tkz td:first-child,.slide .tkz th:first-child{padding-left:0;font-style:italic}
+.slide .tkz .tk{background:#dfe5fb;color:#14286f}
+.slide .tkz .tk span{font-size:28px;display:inline-block;min-width:34px}
+.slide .tkz .tk small{font-size:17px;color:#3a4a8a}
+.slide .says{font-size:28px;margin:18px 0 0;display:flex;align-items:center;gap:14px}
+.slide .says span{font-size:56px;display:inline-block;padding:8px 26px !important;color:#14286f;background:#dfe5fb;border:2px solid #2342c9;border-radius:10px;padding:2px 18px;margin-left:10px;}
+.slide .says span.tea{font-size:24px;background:none;border:0;padding:0 !important;margin:0;color:#4a4e58;font-style:italic}
+.slide .says span b.hl{color:#b3261e}
+.slide .says span b{font-weight:400;display:inline-block;min-width:76px;text-align:center}
+.slide .cards3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.slide .c3{background:#fffefb;border:2px solid #d9d4c8;border-radius:14px;padding:18px 20px}
+.slide .c3 h3{font-size:28px;margin:0 0 8px;color:#14286f}
+.slide .c3 p{font-size:22px;line-height:1.35;margin:0;color:#4a4e58}
+.slide .cmp.fx td{font-size:23px}
+.slide .cmp.fx td:first-child,.slide .cmp.fx th:first-child{width:270px}
+.slide .cmp.fx th small{font-weight:400;color:#4a4e58;font-size:18px;margin-left:6px}
+.slide .nums.inline{grid-template-columns:auto auto;justify-content:start;gap:64px;margin-top:22px}
+.slide .nums.inline .n{font-size:52px}
+.slide p.fm{font-size:24px;line-height:1.35;margin:0;color:#4a4e58}
+.slide p.fm b{color:#1b1d23}
+.slide .cmp.nx td{font-size:22px;line-height:1.3}
+.slide .cmp.nx td:first-child{width:220px;color:#14286f;font-weight:600}
+.slide .cmp.nx td:last-child{width:300px;color:#4a4e58}
+.slide .cards2{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.slide .c3{display:flex;flex-direction:column}
+.slide .c3 p.kw{margin-top:auto;padding-top:10px;font-size:20px;font-style:italic;color:#2342c9}
+.slide .c3 p.kind{font-size:18px;font-style:italic;color:#4a4e58;margin:0 0 2px}
+.slide.bo .c3{padding:14px 20px}
+.slide.bo .c3 h3{font-size:26px;margin-bottom:6px}
+.slide.bo .c3 p{font-size:21px}
+.slide.bo .c3 p.kw{font-size:19px;margin-top:6px}
+.slide.bo .c3 p.kind{font-size:17px}
+.slide .tiles{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.slide .tile{display:flex;flex-direction:column}
+.slide .tk2{font-size:26px;font-weight:600;margin:0 0 10px;color:#14286f}
+.slide .tk2 span{font-weight:400;font-style:italic;color:#4a4e58;font-size:20px;margin-right:6px}
+.slide .tile .med{height:330px;display:flex;align-items:center;justify-content:center;background:#ece8de;border-radius:10px;overflow:hidden}
+.slide .tile .med>video,.slide .tile .med>img{max-width:100%;max-height:100%;display:block}
+.slide .tile .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;width:100%}
+.slide .tile .pair figure{margin:0}
+.slide .tile .pair video{width:100%;display:block;border-radius:6px}
+.slide .tile .pair figcaption{font-size:18px;color:#4a4e58;text-align:center;margin-top:4px}
+.slide .tile.solo .med{height:440px}
+.slide .tile.solo .pair{grid-template-columns:1fr 1fr;gap:14px;padding:10px;max-width:820px}
+.slide .tc{font-size:21px;line-height:1.35;color:#4a4e58;margin:10px 0 0}
+.slide .ev{color:#b3261e;font-weight:600}
+.slide ol.recap{margin:0;padding-left:38px;font-size:27px;line-height:1.32}
+.slide ol.recap li{margin-bottom:14px;color:#4a4e58}
+.slide ol.recap b{color:#1b1d23}
+.slide .thanks{margin-top:14px;padding-top:18px;border-top:2px solid #1b1d23}
+.slide .thanks .ty{font-size:46px;font-weight:600;margin:0 0 10px;color:#14286f}
+.slide .thanks .tr{font-size:22px;color:#4a4e58;margin:0}
+.slide p.why{margin-top:22px;font-size:28px;line-height:1.35;color:#14286f;background:#dfe5fb;border-left:6px solid #2342c9;padding:14px 20px;border-radius:6px}
+.slide ul.bul li.hi{color:#14286f;font-weight:600}
+.slide ul.bul li.hi::marker{color:#2342c9}
+.slide .dec{display:grid;grid-template-columns:1fr 34px 1fr 34px 1.25fr 34px 1.25fr;align-items:stretch;margin-top:10px}
+.slide .ds{background:#fffefb;border:2px solid #d9d4c8;border-radius:14px;padding:16px 14px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.slide .ds .dn{font-size:20px;font-weight:600;color:#4a4e58;margin:0 0 14px}
+.slide .ds .big{font-size:110px;line-height:1;margin:6px 0 14px;color:#b3261e}
+.slide .ds .big2{font-size:86px;line-height:1.1;margin:10px 0 18px;color:#14286f;font-weight:600}
+.slide .ds .dt{font-size:19px;line-height:1.35;color:#4a4e58;margin:10px 0 0}
+.slide .ds .dt b{color:#14286f}
+.slide .ds svg{margin-top:22px}
+.slide .da{display:flex;align-items:center;justify-content:center;font-size:34px;color:#2342c9}
+.slide .ft4{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.slide .ft4>div{background:#fffefb;border:2px solid #d9d4c8;border-radius:14px;padding:18px 20px}
+.slide .ft4 .fn{font-size:30px;font-weight:600;color:#2342c9;margin:0}
+.slide .ft4 .fh{font-size:24px;font-weight:600;margin:4px 0 10px}
+.slide .ft4 .fb{font-size:19px;line-height:1.4;color:#4a4e58;margin:0}
+.slide .cmd{margin:22px 0 0;background:#1b1d23;color:#e9e4d8;border-radius:10px;padding:14px 20px;font:16px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+#lp-svg .lp-f,#lp-svg .lp-a{transition:opacity .4s}
+#lp-svg .lp-off{opacity:.12}
+#lp-svg #lp-llama{transition:fill .2s}
+#lp-svg #lp-llama.on{fill:#b9c6f5}
+#lp-svg .lp-dot{transition:fill .2s}
+#lp-svg .lp-dot.on{fill:#2342c9}
+#lp-svg .lp-cx{transition:opacity .3s}
+#lp-svg #lp-flash{transition:opacity .25s}
+.slide .lpctl{display:flex;align-items:center;gap:12px;margin-top:6px}
+.slide .lpctl span{flex:1;font-size:21px;color:#14286f;font-weight:600}
+.slide .lpctl button{font:600 19px Newsreader,Georgia,serif;padding:8px 18px;border-radius:999px;border:2px solid #2342c9;background:#fffefb;color:#2342c9;cursor:pointer}
+.slide .lpctl button:hover{background:#dfe5fb}
+.slide .lpctl button:disabled{opacity:.35;cursor:default}
+.slide .st .tin .more{display:block;font-size:17px;font-style:italic;color:#8a8d95;margin-top:6px;line-height:1.35}
+.slide .cyc{transition:opacity .3s}
+.slide .cyc.fade{opacity:0}
+#ov-tokenize .says span:not(.tea){font-size:38px;padding:4px 14px !important}
+#ov-tokenize .says span b{min-width:48px}
+#ov-tokenize .says{margin-bottom:12px}
+.slide .refs{columns:2;column-gap:40px;font-size:18px;line-height:1.35;color:#2b2e36;padding-left:18px;margin:0}
+.slide .refs li{break-inside:avoid;margin:0 0 8px}
+.slide .foot{position:absolute;left:88px;right:88px;bottom:52px;display:flex;justify-content:space-between;align-items:center;font-size:22px;color:#4a4e58}
+.slide .foot b{color:#1b1d23}
+.slide .lg{display:flex;gap:22px;align-items:center}
+.slide .lg i{display:inline-block;width:24px;height:16px;border-radius:4px;border:2px solid #1b1d23;background:#fffefb;vertical-align:-2px;margin-right:8px}
+.slide .lg i.l{background:#dfe5fb;border-color:#2342c9}
+@keyframes pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.unit.cur .slide .new{animation:pop .45s ease-out both}
+.unit.cur .slide .new.d1{animation-delay:.12s}.unit.cur .slide .new.d2{animation-delay:.24s}.unit.cur .slide .new.d3{animation-delay:.36s}.unit.cur .slide .new.d4{animation-delay:.48s}
+.slide .authors{font-size:22px;line-height:1.45;color:#4a4e58;max-width:1080px;margin-top:8px}
+.slide .rule{width:88px;height:6px;background:#2342c9;margin-bottom:36px}
+</style>
+
+<style>
+/* Notes view: one column, phone first */
+body.notesview .units{max-width:760px;padding:16px max(4vw,14px) 64px;display:grid;gap:16px}
+body.notesview .frame{display:none}
+body.notesview .unit .notes{display:block}
+.notes{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px 10px;font-size:18px;scroll-margin-top:var(--barh,65px)}
+.notes .nt{font:600 22px/1.25 Newsreader,Georgia,serif;margin:0 0 10px}
+.notes .nt span{font:600 15px Newsreader,Georgia,serif;color:var(--blue);display:block;margin-bottom:4px}
+.notes h4{font:600 15px Newsreader,Georgia,serif;color:var(--soft);margin:14px 0 4px}
+.notes p,.notes ul,.notes ol{margin:0 0 10px}
+.notes ul,.notes ol{padding-inline-start:20px}
+.notes li{margin-bottom:6px}
+.notes li ul{margin:6px 0 0}
+.sec-head{font:600 15px Newsreader,Georgia,serif;color:var(--soft);margin:16px 0 0}
+body:not(.notesview) .sec-head{display:none}
+</style>
+
+<main class="units" id="units">
+
+  <p class="sec-head">Opening</p>
+  <article class="unit" id="cover">
+    <div class="frame"><div class="slide title">
+      <div class="rule"></div>
+      <h2>OpenVLA: <br>An Open‑Source Vision‑Language‑Action Model</h2>
+      <p class="authors">Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, Ted Xiao, Ashwin Balakrishna, Suraj Nair, Rafael Rafailov, Ethan Foster, Grace Lam, Pannag Sanketi, Quan Vuong, Thomas Kollar, Benjamin Burchfiel, Russ Tedrake, Dorsa Sadigh, Sergey Levine, Percy Liang, Chelsea Finn</p>
+      <p class="who">Presented by Vathsa · <span class="ev">The Robotics Colloquium, Session 01</span></p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Intro:</b> name, The Robotics Colloquium, Session 01</li>
+        <li><b>Topic:</b> VLAs, told through the OpenVLA paper (June 2024)</li>
+        <li><b>Running example:</b> put the carrot in the bowl</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li>None.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <p class="sec-head">Background: from hand-programmed robots to VLAs</p>
+  <article class="unit" id="bg-task">
+    <div class="frame"><div class="slide">
+      <h2>The task: put the carrot in the bowl</h2>
+      <div class="st"><div class="io pin"><svg viewBox="0 0 96 72" aria-hidden="true"><path d="M4 36 C22 10 74 10 92 36 C74 62 22 62 4 36 Z" fill="#1b1d23"/><circle cx="48" cy="36" r="17" fill="#f8f6f1"/><circle cx="48" cy="36" r="10" fill="#2342c9"/><circle cx="52" cy="32" r="3.5" fill="#f8f6f1"/></svg><span>Perception</span></div><div class="a" style="left:150px;top:150px">→</div><div class="b q tallb">?</div><div class="a" style="left:906px;top:150px">→</div><div class="io arm"><svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="60" width="34" height="8" rx="2" fill="#1b1d23"/><path d="M27 60 L27 40 L58 18 L78 30" stroke="#1b1d23" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="40" r="6" fill="#2342c9"/><circle cx="58" cy="18" r="6" fill="#2342c9"/><path d="M76 30 L88 26 M76 30 L86 40" stroke="#1b1d23" stroke-width="5" stroke-linecap="round"/></svg><span>Arm motion</span></div></div>
+      </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Example</b> for the whole section: put the carrot in the bowl</li>
+        <li><b>Every robot</b> has this shape: senses in (mostly a camera), motion commands out</li>
+        <li><b>The box</b> in the middle is the story: what’s inside it, and how you tell it what you want</li>
+        <li>Go era by era</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“What are “motion commands”?”</b> Depends on the robot: joint angles or torques, or a gripper target pose that a controller turns into joint motion. OpenVLA outputs small changes to gripper position and orientation, plus open/close.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="bg-pipeline">
+    <div class="frame"><div class="slide">
+      <h2>Sense, plan, act</h2>
+      <div class="st"><div class="io pin"><svg viewBox="0 0 96 72" aria-hidden="true"><path d="M4 36 C22 10 74 10 92 36 C74 62 22 62 4 36 Z" fill="#1b1d23"/><circle cx="48" cy="36" r="17" fill="#f8f6f1"/><circle cx="48" cy="36" r="10" fill="#2342c9"/><circle cx="52" cy="32" r="3.5" fill="#f8f6f1"/></svg><span>Perception</span></div><div class="a" style="left:150px;top:150px">→</div><div class="mid"><div class="b new d0">Detect the carrot</div><span class="sa">→</span><div class="b new d1">Estimate its pose</div><span class="sa">→</span><div class="b new d2">Plan a grasp</div><span class="sa">→</span><div class="b new d3">Plan a path</div><span class="sa">→</span><div class="b new d4">Control</div></div><div class="a" style="left:906px;top:150px">→</div><div class="io arm"><svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="60" width="34" height="8" rx="2" fill="#1b1d23"/><path d="M27 60 L27 40 L58 18 L78 30" stroke="#1b1d23" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="40" r="6" fill="#2342c9"/><circle cx="58" cy="18" r="6" fill="#2342c9"/><path d="M76 30 L88 26 M76 30 L86 40" stroke="#1b1d23" stroke-width="5" stroke-linecap="round"/></svg><span>Arm motion</span></div></div>
+      <div class="foot"><span></span><span class="lg"><span><i></i>Classical</span><span><i class="l"></i>Learned</span></span></div>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Classical:</b> split the box into stages, no learning anywhere</li>
+        <li><b>Detect:</b> fit a plane to the depth data, remove the table, cluster what’s left. Hand-tuned rules (orange, long, ~15 cm = carrot), or AprilTag markers</li>
+        <li><b>Pose:</b> cluster centre = position, long axis = orientation. ICP against a 3D model for precision</li>
+        <li><b>Grasp:</b> from above at the centre, jaws across the narrow axis, or precomputed grasps on the model</li>
+        <li><b>Path:</b> inverse kinematics → joint angles; RRT-Connect (MoveIt) for a collision-free path</li>
+        <li><b>Control:</b> PID joint controllers track the path; check gripper width/force to confirm the grasp</li>
+        <li><b>Glue:</b> hand-written state machine (detect, grasp, verify, move, release, retry)</li>
+        <li><b>Why it breaks:</b> rules tuned to one scene (lighting, red pepper as carrot, new objects), errors stack across stages, and every new task is a new program</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Is the classical pipeline dead?”</b> No. Still the default in industry and safety-critical work, because each stage can be tested alone. Learning is ahead on flexibility, classical on reliability.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="bg-learn-see">
+    <div class="frame"><div class="slide">
+      <h2>Learn to see</h2>
+      <div class="st"><div class="io pin"><svg viewBox="0 0 96 72" aria-hidden="true"><path d="M4 36 C22 10 74 10 92 36 C74 62 22 62 4 36 Z" fill="#1b1d23"/><circle cx="48" cy="36" r="17" fill="#f8f6f1"/><circle cx="48" cy="36" r="10" fill="#2342c9"/><circle cx="52" cy="32" r="3.5" fill="#f8f6f1"/></svg><span>Perception</span></div><div class="a" style="left:150px;top:150px">→</div><div class="mid"><div class="b l new d0">Detect the carrot</div><span class="sa">→</span><div class="b l new d1">Estimate its pose</div><span class="sa">→</span><div class="b l new d2">Plan a grasp</div><span class="sa">→</span><div class="b new d3">Plan a path</div><span class="sa">→</span><div class="b new d4">Control</div></div><div class="a" style="left:906px;top:150px">→</div><div class="io arm"><svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="60" width="34" height="8" rx="2" fill="#1b1d23"/><path d="M27 60 L27 40 L58 18 L78 30" stroke="#1b1d23" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="40" r="6" fill="#2342c9"/><circle cx="58" cy="18" r="6" fill="#2342c9"/><path d="M76 30 L88 26 M76 30 L86 40" stroke="#1b1d23" stroke-width="5" stroke-linecap="round"/></svg><span>Arm motion</span></div></div>
+      <p class="ex new d4"><b>Seeing:</b> Faster R-CNN, Mask R-CNN (find and outline objects) · PoseCNN, DOPE (object pose). <b>Grasping:</b> Dex-Net 2.0, Google’s 14-robot grasping study.</p><div class="foot"><span></span><span class="lg"><span><i></i>Classical</span><span><i class="l"></i>Learned</span></span></div>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>~2012:</b> deep learning takes over vision; robotics swaps the perception boxes first</li>
+        <li><b>Detect:</b> Faster R-CNN (2015), Mask R-CNN (2017) outlines the exact pixels</li>
+        <li><b>Pose:</b> PoseCNN (2017), NVIDIA DOPE (2018): 3D position and orientation from an image</li>
+        <li><b>Grasping:</b> learn whether a grasp will succeed</li>
+        <li>— Google: 14 arms, 2 months, 800k+ real attempts (Levine et al., 2016)</li>
+        <li>— Berkeley Dex-Net 2.0 (2017): 6.7M simulated grasps from 3D models</li>
+        <li><b>Still classical:</b> planning and control. Someone still programs what to do</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“What made learned grasping work?”</b> Data at scale: hundreds of thousands of real attempts on Google’s “arm farm”, or millions of simulated grasps for Dex-Net.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="bg-end2end">
+    <div class="frame"><div class="slide">
+      <h2>Learn the whole action</h2>
+      <div class="st"><div class="io pin"><svg viewBox="0 0 96 72" aria-hidden="true"><path d="M4 36 C22 10 74 10 92 36 C74 62 22 62 4 36 Z" fill="#1b1d23"/><circle cx="48" cy="36" r="17" fill="#f8f6f1"/><circle cx="48" cy="36" r="10" fill="#2342c9"/><circle cx="52" cy="32" r="3.5" fill="#f8f6f1"/></svg><span>Perception</span></div><div class="a" style="left:150px;top:150px">→</div><div class="b l tallb new">Neural network policy<small>maps camera pixels to motor commands</small></div><div class="a" style="left:906px;top:150px">→</div><div class="io arm"><svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="60" width="34" height="8" rx="2" fill="#1b1d23"/><path d="M27 60 L27 40 L58 18 L78 30" stroke="#1b1d23" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="40" r="6" fill="#2342c9"/><circle cx="58" cy="18" r="6" fill="#2342c9"/><path d="M76 30 L88 26 M76 30 L86 40" stroke="#1b1d23" stroke-width="5" stroke-linecap="round"/></svg><span>Arm motion</span></div></div>
+      <p class="ex new d2"><b>Reinforcement learning:</b> end-to-end visuomotor policies (Levine, Finn et al., 2016) · QT-Opt (Google, 2018). <b>Imitation:</b> ACT (2023) · Diffusion Policy (2023).</p><div class="foot"><span><b>One trained network = one task</b></span><span></span></div>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Drop the stages:</b> one network, camera pixels → motor commands</li>
+        <li><b>Early landmark:</b> Berkeley visuomotor policies (Levine, Finn et al., 2016), pixels to torques with RL, e.g. screwing a cap on a bottle</li>
+        <li><b>RL:</b> try, get a reward, improve. QT-Opt (Google, 2018): 580k+ real attempts, 96% grasp success on unseen objects</li>
+        <li><b>Imitation:</b> a person demonstrates, the network copies. ACT, Diffusion Policy (2023): velcro strap, mug flip, from ~50 to a few hundred demos</li>
+        <li><b>Gains:</b> no hand-designed stages, learns hard-to-program behaviour</li>
+        <li><b>Still missing:</b> one policy per task, lots of robot data, no way to say what you want</li>
+        <li><b>Point at the footer:</b> this network only puts carrots in bowls. A drawer means new demos, a new network</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Imitation or RL?”</b> Imitation does most of the work in manipulation today: rewards are hard to design and real trial and error is slow. RL is returning as a fine-tuning step.</li>
+        <li><b>“QT-Opt already hit 96%. Why anything newer?”</b> One skill (grasp anything from a bin): no instruction, no choosing, no placing. 580k attempts on 7 robots, and a second skill means starting again. Grasping has an easy automatic reward; most tasks don’t. 96% “grabbed something” isn’t comparable to full instructed tasks. RL now comes back as fine-tuning on top of VLAs.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="bg-onetask">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:18px">What if a single model could do everything?</h2>
+      <svg viewBox="-4 0 1112 420" width="1104" height="416" class="new" aria-label="Before: three separate policies, each trained on its own demos for one task. After: one policy that takes any of the three instructions and shares skills across them."><defs><marker id="ahot" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2342c9"/></marker></defs><text x="0" y="24" text-anchor="start" font-size="22" font-weight="600" fill="#1b1d23">Before: one network per task</text><rect x="0" y="68" width="110" height="54" rx="10" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="55" y="101" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">demos A</text><path d="M110 95 H150" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahot)"/><rect x="150" y="50" width="330" height="90" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="315" y="88" text-anchor="middle" font-size="21" font-weight="600" fill="#14286f">Policy A</text><text x="315" y="116" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">only: put the carrot in the bowl</text><rect x="0" y="188" width="110" height="54" rx="10" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="55" y="221" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">demos B</text><path d="M110 215 H150" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahot)"/><rect x="150" y="170" width="330" height="90" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="315" y="208" text-anchor="middle" font-size="21" font-weight="600" fill="#14286f">Policy B</text><text x="315" y="236" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">only: open the drawer</text><rect x="0" y="308" width="110" height="54" rx="10" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="55" y="341" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">demos C</text><path d="M110 335 H150" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahot)"/><rect x="150" y="290" width="330" height="90" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="315" y="328" text-anchor="middle" font-size="21" font-weight="600" fill="#14286f">Policy C</text><text x="315" y="356" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">only: wipe the table</text><line x1="545" y1="10" x2="545" y2="400" stroke="#1b1d23" stroke-opacity=".2" stroke-width="2"/><text x="600" y="24" text-anchor="start" font-size="22" font-weight="600" fill="#1b1d23">After: one network, any instruction</text><rect x="600" y="70" width="230" height="56" rx="10" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="715" y="104" text-anchor="middle" font-size="17" font-weight="600" fill="#1b1d23">“put the carrot in the bowl”</text><path d="M830 98 H850 V175 H880" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahot)"/><rect x="600" y="180" width="230" height="56" rx="10" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="715" y="214" text-anchor="middle" font-size="17" font-weight="600" fill="#1b1d23">“open the drawer”</text><path d="M830 208 H850 V215 H880" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahot)"/><rect x="600" y="290" width="230" height="56" rx="10" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="715" y="324" text-anchor="middle" font-size="17" font-weight="600" fill="#1b1d23">“wipe the table”</text><path d="M830 318 H850 V255 H880" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahot)"/><rect x="880" y="110" width="224" height="210" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="992" y="200" text-anchor="middle" font-size="24" font-weight="600" fill="#14286f">One policy</text><text x="992" y="230" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">shared skills:</text><text x="992" y="252" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">reach, grasp, place</text><text x="600" y="410" text-anchor="middle" font-size="1" fill="#1b1d23"></text></svg>
+      <p class="ex" style="margin-top:6px">From here on, the goal is a generalist robot.</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Turning point</b> of the story</li>
+        <li><b>Until now:</b> how to do one task better (carrot in bowl), by hand, then learned parts, then end to end</li>
+        <li><b>Left:</b> each task gets its own demos and its own network. Policy A only does carrots</li>
+        <li><b>Right:</b> one network, and you tell it which task. Reaching and grasping learned once, shared across tasks</li>
+        <li><b>New question:</b> how do you tell it which task? Next slide</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Isn’t a specialist better at its one task?”</b> Often, yes (Diffusion Policy vs OpenVLA on the carrot later). The generalist wins on breadth and on tasks with little data of their own.</li>
+        <li><b>“Why not goal images or task IDs?”</b> Tried. IDs don’t generalise to new tasks; goal images need you to stage the finished scene. Language is easy to give and combines (next slide).</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="bg-language">
+    <div class="frame"><div class="slide">
+      <h2>Tell it what to do</h2>
+      <div class="st"><div class="io pin"><svg viewBox="0 0 96 72" aria-hidden="true"><path d="M4 36 C22 10 74 10 92 36 C74 62 22 62 4 36 Z" fill="#1b1d23"/><circle cx="48" cy="36" r="17" fill="#f8f6f1"/><circle cx="48" cy="36" r="10" fill="#2342c9"/><circle cx="52" cy="32" r="3.5" fill="#f8f6f1"/></svg><span>Perception</span></div><div class="line" style="left:150px;top:150px;width:330px"><span></span>→</div><div class="io tin new" style="top:226px"><svg viewBox="-2 -20 118 92" aria-hidden="true" style="width:92px;height:72px"><path d="M8 8 H88 a6 6 0 0 1 6 6 V46 a6 6 0 0 1 -6 6 H40 L24 66 V52 H8 a6 6 0 0 1 -6 -6 V14 a6 6 0 0 1 6 -6 Z" transform="translate(18 -18)" fill="#d9d4c8"/><path d="M8 8 H88 a6 6 0 0 1 6 6 V46 a6 6 0 0 1 -6 6 H40 L24 66 V52 H8 a6 6 0 0 1 -6 -6 V14 a6 6 0 0 1 6 -6 Z" transform="translate(9 -9)" fill="#a9a59b"/><path d="M8 8 H88 a6 6 0 0 1 6 6 V46 a6 6 0 0 1 -6 6 H40 L24 66 V52 H8 a6 6 0 0 1 -6 -6 V14 a6 6 0 0 1 6 -6 Z" fill="#1b1d23"/><rect x="16" y="20" width="56" height="6" rx="3" fill="#f8f6f1"/><rect x="16" y="34" width="40" height="6" rx="3" fill="#f8f6f1"/></svg><span class="cyc">“Put the carrot in the bowl”</span></div><div class="a new" style="left:150px;top:300px">→</div><div class="b l new" style="left:198px;top:240px;width:242px;height:120px">Language encoder<small>pretrained</small></div><div class="a" style="left:440px;top:300px;width:40px">→</div><div class="b l" style="left:480px;top:0;width:426px;height:360px;font-size:32px">Policy network<small>sees and moves, learned from robot demos only</small></div><div class="a" style="left:906px;top:150px">→</div><div class="io arm"><svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="60" width="34" height="8" rx="2" fill="#1b1d23"/><path d="M27 60 L27 40 L58 18 L78 30" stroke="#1b1d23" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="40" r="6" fill="#2342c9"/><circle cx="58" cy="18" r="6" fill="#2342c9"/><path d="M76 30 L88 26 M76 30 L86 40" stroke="#1b1d23" stroke-width="5" stroke-linecap="round"/></svg><span>Arm motion</span></div></div>
+      <p class="ex new d2"><b>Key work:</b> BC-Z (Google, 2021) · CLIPort (2021) · RT-1 (Google, 2022)</p><div class="foot"><span></span><span></span></div>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Answer:</b> a sentence. The stacked speech bubbles = many possible instructions, one input</li>
+        <li><b>Why a sentence:</b> an end-to-end policy has its task baked in. Many tasks from one policy needs a way to say which</li>
+        <li><b>Tried:</b> task IDs, goal images. <b>Language won:</b> anyone can say it, it combines, and one model shares reaching and grasping across tasks</li>
+        <li><b>How:</b> a frozen, pretrained language model turns the instruction into a vector the policy reads</li>
+        <li><b>Examples:</b> BC-Z (2021), RT-1 (2022) with sentence encoders; CLIPort (2021) with CLIP. RT-1: ~700 tasks, ~130k demos</li>
+        <li><b>Limit:</b> web knowledge only reaches the words. The seeing-and-moving part learned from robot demos alone</li>
+        <li><b>So:</b> “the extinct animal” fails, even though the language encoder knows what a dinosaur is</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“What does the language encoder do?”</b> Off-the-shelf sentence encoder (Universal Sentence Encoder in RT-1 and BC-Z), trained on web text before any robot. Turns the instruction into one vector; similar meanings → similar vectors. Frozen: not updated during robot training (too few instructions to improve it, would cause forgetting, and cheaper).</li>
+        <li><b>“So why does “extinct animal” fail?”</b> The encoder’s web knowledge only covers the words. It knows “extinct animal” ≈ “dinosaur” but has never seen one. The policy that looks and moves learned only from robot demos, so it can’t link that vector to the toy on the table. In a VLA the pretrained model is the policy, so the knowledge reaches vision too.</li>
+        <li><b>“Isn’t RT-1’s vision pretrained?”</b> Its EfficientNet was pretrained on ImageNet: generic visual features, no link to words like “extinct”. CLIPort uses CLIP (trained on image–caption pairs), a partial exception, but still frozen and feeding a robot-only policy.</li>
+        <li><b>“How does the instruction get into the policy?”</b> The instruction vector scales and shifts features inside the image network (FiLM layers), so the words change what the robot pays attention to.</li>
+        <li><b>“Why keep the language encoder frozen?”</b> Robot data is tiny next to its text pretraining. Fine-tuning on a few hundred instructions mostly causes forgetting, and freezing is cheaper.</li>
+        <li><b>“Can it follow instructions it never trained on?”</b> Rephrasings, and sometimes new verb-object combinations (BC-Z’s zero-shot results). Not new concepts: the policy never saw what an unseen object looks like.</li>
+        <li><b>“How much data did RT-1 need?”</b> 130k+ episodes, 700+ tasks, 13 robots, 17 months.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="bg-vla">
+    <div class="frame"><div class="slide">
+      <h2>Vision-language-action models</h2>
+      <div class="st"><div class="io pin"><svg viewBox="0 0 96 72" aria-hidden="true"><path d="M4 36 C22 10 74 10 92 36 C74 62 22 62 4 36 Z" fill="#1b1d23"/><circle cx="48" cy="36" r="17" fill="#f8f6f1"/><circle cx="48" cy="36" r="10" fill="#2342c9"/><circle cx="52" cy="32" r="3.5" fill="#f8f6f1"/></svg><span>Perception</span></div><div class="a" style="left:150px;top:150px">→</div><div class="io tin" style="top:226px"><svg viewBox="-2 -20 118 92" aria-hidden="true" style="width:92px;height:72px"><path d="M8 8 H88 a6 6 0 0 1 6 6 V46 a6 6 0 0 1 -6 6 H40 L24 66 V52 H8 a6 6 0 0 1 -6 -6 V14 a6 6 0 0 1 6 -6 Z" transform="translate(18 -18)" fill="#d9d4c8"/><path d="M8 8 H88 a6 6 0 0 1 6 6 V46 a6 6 0 0 1 -6 6 H40 L24 66 V52 H8 a6 6 0 0 1 -6 -6 V14 a6 6 0 0 1 6 -6 Z" transform="translate(9 -9)" fill="#a9a59b"/><path d="M8 8 H88 a6 6 0 0 1 6 6 V46 a6 6 0 0 1 -6 6 H40 L24 66 V52 H8 a6 6 0 0 1 -6 -6 V14 a6 6 0 0 1 6 -6 Z" fill="#1b1d23"/><rect x="16" y="20" width="56" height="6" rx="3" fill="#f8f6f1"/><rect x="16" y="34" width="40" height="6" rx="3" fill="#f8f6f1"/></svg><span class="cyc">“Put the carrot in the bowl”</span></div><div class="a" style="left:150px;top:300px">→</div><div class="b l tallb new">Vision-language-action model<small>pretrained on internet-scale images and text; fine-tuned on robot demos</small></div><div class="a" style="left:906px;top:150px">→</div><div class="io arm"><svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="60" width="34" height="8" rx="2" fill="#1b1d23"/><path d="M27 60 L27 40 L58 18 L78 30" stroke="#1b1d23" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="40" r="6" fill="#2342c9"/><circle cx="58" cy="18" r="6" fill="#2342c9"/><path d="M76 30 L88 26 M76 30 L86 40" stroke="#1b1d23" stroke-width="5" stroke-linecap="round"/></svg><span>Arm motion</span></div></div>
+      <p class="ex new d2"><b>Key work:</b> RT-2 (Google DeepMind, 2023) · OpenVLA (2024) · π0 (Physical Intelligence, 2024)</p><div class="foot"><span></span><span></span></div>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>VLA:</b> take a VLM pretrained on internet-scale images and text, fine-tune it on robot demos to output actions directly</li>
+        <li><b>Why a VLM:</b> robot data is scarce. OpenVLA’s robot data ≈ 970k demos; Llama 2 ≈ 2T text tokens. Web data is nearly free, each robot demo costs a person, a robot and minutes</li>
+        <li><b>Borrow</b> what objects and words mean from the web; spend robot data only on moving</li>
+        <li><b>Difference from last slide:</b> the pretrained model is now the policy, so web knowledge reaches what it sees too</li>
+        <li><b>Name:</b> RT-2 (Google DeepMind, 2023). Closed. OpenVLA (2024) is the open one</li>
+        <li><b>Hook for the rest:</b> a language model writes words, a robot needs numbers. How?</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Why move from language-conditioned policies to VLAs?”</b> Before, only the language encoder was pretrained, so web knowledge only covered the words. The part that looks and moves learned from robot demos alone, which are scarce (a person, a robot and minutes each), so it only knew what it was shown. By 2023, vision-language models already knew from the web what things look like and what words mean. Make that model the policy and fine-tune it on robot demos: web knowledge now covers what the robot sees, and robot data only has to teach movement. Scale: ~970k robot demos vs ~2T text tokens for Llama 2.</li>
+        <li><b>“Does one VLA work on any robot?”</b> Only robots and action formats in its training data. A new robot needs fine-tuning on its own demos.</li>
+        <li><b>“Where do demos come from?”</b> Teleoperation: VR controller, spacemouse, or a “leader” arm the robot copies, while cameras and commands are recorded.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="bg-video">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:24px">“Pick up the extinct animal”</h2>
+      <div class="vwrap"><video src="rt2-extinct-animal.mp4" muted loop playsinline preload="auto" aria-label="RT-2 robot arm picks up a toy dinosaur from a table of toy animals and objects"></video></div>
+      <p class="ex">RT-2 picks the dinosaur out of a table of toy animals. Its pretraining on web images and text tells it that “extinct animal” here means the dinosaur.</p>
+      <p class="ex" style="margin-top:4px;color:#8a8d95">Video: RT-2 project page, Google DeepMind, 2023</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Let it play once</b> before talking</li>
+        <li><b>Table:</b> lion, tiger, eagle, dinosaur. Instruction: “pick up the extinct animal”</li>
+        <li><b>No demo</b> covered “extinct”; robot data only taught picking and moving</li>
+        <li><b>Knowledge</b> of dinosaurs comes from VLM pretraining and reaches the arm</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Is this cherry-picked?”</b> It’s a demo clip, so probably the best take. The RT-2 paper reports these skills over many trials, well below 100%.</li>
+      </ul>
+    </aside>
+  </article>
+
+
+
+  <article class="unit" id="bg-people">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:12px">Two names behind most of this story</h2>
+      <p class="ex" style="margin:0 0 22px">Sergey Levine (UC Berkeley) and Chelsea Finn (Stanford), co-founders of Physical Intelligence</p>
+      <table class="ppl">
+        <tr><th>Year</th><th>Work</th><th>Levine</th><th>Finn</th></tr>
+        <tr><td>2016</td><td>End-to-end visuomotor policies</td><td><i></i></td><td><i></i></td></tr>
+        <tr><td>2016</td><td>Google’s 14-robot grasping study</td><td><i></i></td><td></td></tr>
+        <tr><td>2022</td><td>RT-1</td><td><i></i></td><td><i></i></td></tr>
+        <tr><td>2023</td><td>Action Chunking with Transformers (ACT)</td><td><i></i></td><td><i></i></td></tr>
+        <tr><td>2023</td><td>RT-2</td><td><i></i></td><td><i></i></td></tr>
+        <tr><td>2023</td><td>BridgeData V2 (dataset)</td><td><i></i></td><td><i></i></td></tr>
+        <tr><td>2023</td><td>Open X-Embodiment (dataset)</td><td><i></i></td><td><i></i></td></tr>
+        <tr><td>2024</td><td>OpenVLA</td><td><i></i></td><td><i></i></td></tr>
+        <tr><td>2024</td><td>π0 (Physical Intelligence)</td><td><i></i></td><td><i></i></td></tr>
+        <tr><td>2025</td><td>OpenVLA-OFT</td><td></td><td><i></i></td></tr>
+      </table>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Aside:</b> the same two names on almost every paper so far</li>
+        <li><b>Sergey Levine</b> (Berkeley), <b>Chelsea Finn</b> (Stanford)</li>
+        <li><b>Papers:</b> 14-robot grasping (Levine), visuomotor policies, RT-1, ACT, RT-2, OpenVLA, π0</li>
+        <li><b>Data:</b> BridgeData V2, Open X-Embodiment, the datasets OpenVLA trained and tested on</li>
+        <li><b>Chunking:</b> they co-wrote ACT (introduced action chunking) a year before OpenVLA skipped it; Finn’s group brought it back in OpenVLA-OFT</li>
+        <li><b>2024:</b> co-founded Physical Intelligence, which built π0</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“What is Physical Intelligence?”</b> San Francisco startup, founded 2024, general-purpose robot models: π0, π0.5, π*0.6. Co-founders include Karol Hausman (CEO), Sergey Levine, Chelsea Finn, Brian Ichter, Quan Vuong, Adnan Esmail, Lachy Groom.</li>
+      </ul>
+    </aside>
+  </article>
+
+
+  <p class="sec-head">OpenVLA</p>
+  <article class="unit" id="ov-overview">
+    <div class="frame"><div class="slide">
+      <h2>OpenVLA</h2>
+      <ul class="bul">
+        <li>June 2024 · Stanford, UC Berkeley, Toyota Research Institute, Google DeepMind, MIT and others</li>
+        <li>RT-2 created the VLA recipe: take a vision-language model and train it to directly output robot actions</li>
+        <li class="hi">OpenVLA is the first open, large-scale version, a 7B model anyone can download and fine-tune</li>
+        <li>Beat Google’s closed 55B RT-2-X by 16.5 points across 29 tasks on two robots</li>
+        <li>Open weights, training code and data mixture</li>
+        <li>Fine-tunes on one GPU with LoRA; runs in 4-bit on a consumer GPU</li>
+      </ul>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>When/who:</b> June 2024; Stanford, Berkeley, TRI, Google DeepMind, MIT and others</li>
+        <li><b>What:</b> RT-2’s recipe, made open: first large-scale VLA anyone can download, fine-tune and inspect</li>
+        <li><b>Result:</b> 7B beat Google’s closed 55B RT-2-X by 16.5 points absolute, 29 tasks, 2 robots</li>
+        <li><b>Open:</b> weights, training code, data mixture</li>
+        <li><b>Cheap to use:</b> LoRA fine-tuning on one GPU, 4-bit inference on a consumer GPU</li>
+        <li><b>Next:</b> design decisions, model, input, output, training, fine-tuning, results</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“What does “open” include?”</b> Weights, PyTorch training and fine-tuning code, and the exact Open X-Embodiment mixture. RT-2 and RT-2-X released none of these.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-design">
+    <div class="frame"><div class="slide">
+      <h2>Design decisions</h2>
+      <table class="cmp">
+        <tr><th></th><th>RT-2-X</th><th>Octo</th><th class="us">OpenVLA</th></tr>
+        <tr><td>Size</td><td>55B</td><td>93M</td><td class="us">7B</td></tr>
+        <tr><td>Starting point</td><td>Internet-pretrained VLM</td><td>trained from scratch</td><td class="us">open pretrained VLM (Prismatic)</td></tr>
+        <tr><td>Actions</td><td>tokens</td><td>diffusion head</td><td class="us">tokens</td></tr>
+        <tr><td>Training data</td><td>robot + web data</td><td>Open X-Embodiment</td><td class="us">Open X-Embodiment, robot only</td></tr>
+        <tr><td>Vision encoder</td><td>—</td><td>—</td><td class="us">fine-tuned, not frozen</td></tr>
+        <tr><td>Open weights</td><td>no</td><td>yes</td><td class="us">yes</td></tr>
+      </table>
+      <p class="ex">RT-2-X: Google DeepMind’s RT-2 trained on Open X-Embodiment data. Octo: an open generalist policy released a month before OpenVLA.</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Compared against:</b> RT-2-X and Octo</li>
+        <li><b>RT-2-X:</b> closed, 55B, internet-pretrained VLM, robot + web data</li>
+        <li><b>Octo:</b> open, 93M, trained from scratch on Open X-Embodiment, diffusion head</li>
+        <li><b>OpenVLA:</b> RT-2’s recipe (pretrained VLM, actions as tokens), open and smaller, on Octo’s data, robot data only</li>
+        <li><b>Unusual choice:</b> fine-tunes the vision encoder. Usually frozen; authors call unfreezing it crucial because robots need exact positions</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Why not co-train on web data like RT-2?”</b> Simpler and cheaper. The cost: RT-2-X still wins on unfamiliar concepts.</li>
+        <li><b>“Why tokens, not a diffusion head?”</b> Trains exactly like an LLM, with standard LLM code. Later models revisit this.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-model">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:12px">The model</h2>
+      <svg viewBox="-4 -4 1112 478" width="1104" height="470" class="new" aria-label="OpenVLA architecture: a camera image is cut into 256 patches and encoded by SigLIP and DINOv2; their features are concatenated per patch and projected by a 2-layer MLP into 256 image tokens; Llama 2 7B reads the image tokens and the instruction and writes 7 action tokens, which are mapped back to 7 numbers for the robot.">
+<defs><marker id="ah2-16" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2342c9"/></marker></defs>
+<rect x="0" y="140" width="150" height="150" rx="8" fill="#e9e4d8" stroke="#1b1d23" stroke-width="2"/>
+<ellipse cx="55" cy="235" rx="34" ry="11" transform="rotate(-25 55 235)" fill="#e8742a"/>
+<path d="M85 205 Q113 245 141 205 Z" fill="#c43a2f"/>
+<line x1="37.5" y1="140" x2="37.5" y2="290" stroke="#1b1d23" stroke-opacity=".35"/>
+<line x1="0" y1="177.5" x2="150" y2="177.5" stroke="#1b1d23" stroke-opacity=".35"/>
+<line x1="75.0" y1="140" x2="75.0" y2="290" stroke="#1b1d23" stroke-opacity=".35"/>
+<line x1="0" y1="215.0" x2="150" y2="215.0" stroke="#1b1d23" stroke-opacity=".35"/>
+<line x1="112.5" y1="140" x2="112.5" y2="290" stroke="#1b1d23" stroke-opacity=".35"/>
+<line x1="0" y1="252.5" x2="150" y2="252.5" stroke="#1b1d23" stroke-opacity=".35"/>
+<text x="75" y="318" text-anchor="middle" font-size="20" font-weight="600" fill="#1b1d23">Camera image</text>
+<text x="75" y="341" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">224 px → 256 patches</text>
+<rect x="190" y="60" width="190" height="100" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/>
+<text x="285.0" y="106.0" text-anchor="middle" font-size="21" font-weight="600" fill="#14286f">SigLIP</text>
+<text x="285.0" y="133.0" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">what is in it</text>
+<rect x="190" y="270" width="190" height="100" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/>
+<text x="285.0" y="316.0" text-anchor="middle" font-size="21" font-weight="600" fill="#14286f">DINOv2</text>
+<text x="285.0" y="343.0" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">where, and what shape</text>
+<path d="M150 215 H168 V110 H190" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ah2-16)"/>
+<path d="M150 215 H168 V320 H190" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ah2-16)"/>
+<rect x="420" y="155" width="150" height="120" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/>
+<text x="495.0" y="198.5" text-anchor="middle" font-size="20" font-weight="600" fill="#14286f">Concat +</text>
+<text x="495.0" y="222.5" text-anchor="middle" font-size="20" font-weight="600" fill="#14286f">2-layer MLP</text>
+<text x="495.0" y="248.5" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">256 image tokens</text>
+<path d="M380 110 H400 V215 H420" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ah2-16)"/>
+<path d="M380 320 H400 V215" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ah2-16)"/>
+<rect x="420" y="330" width="150" height="90" rx="12" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/>
+<text x="495.0" y="369.0" text-anchor="middle" font-size="18" font-weight="600" fill="#1b1d23">“put the carrot</text>
+<text x="495.0" y="391.0" text-anchor="middle" font-size="18" font-weight="600" fill="#1b1d23">in the bowl”</text>
+<text x="495" y="442" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">instruction</text>
+<rect x="610" y="40" width="190" height="380" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/>
+<text x="705.0" y="208.5" text-anchor="middle" font-size="28" font-weight="600" fill="#14286f">Llama 2 7B</text>
+<text x="705.0" y="242.5" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">reads image tokens</text>
+<text x="705.0" y="263.5" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">and the instruction,</text>
+<text x="705.0" y="284.5" text-anchor="middle" font-size="17" font-style="italic" fill="#3a4a8a">writes 7 action tokens</text>
+<path d="M570 215 H610" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ah2-16)"/>
+<path d="M570 375 H610" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ah2-16)"/>
+<rect x="850" y="95" width="250" height="110" rx="12" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/>
+<text x="975.0" y="140" text-anchor="middle" font-size="21" font-weight="600" fill="#1b1d23">7 action tokens</text>
+<rect x="872" y="168" width="24" height="24" rx="4" fill="#2342c9"/>
+<rect x="902" y="168" width="24" height="24" rx="4" fill="#2342c9"/>
+<rect x="932" y="168" width="24" height="24" rx="4" fill="#2342c9"/>
+<rect x="962" y="168" width="24" height="24" rx="4" fill="#2342c9"/>
+<rect x="992" y="168" width="24" height="24" rx="4" fill="#2342c9"/>
+<rect x="1022" y="168" width="24" height="24" rx="4" fill="#2342c9"/>
+<rect x="1052" y="168" width="24" height="24" rx="4" fill="#2342c9"/>
+<path d="M800 150 H850" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ah2-16)"/>
+<rect x="850" y="255" width="250" height="140" rx="12" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/>
+<text x="975.0" y="300.0" text-anchor="middle" font-size="21" font-weight="600" fill="#1b1d23">7 numbers</text>
+<text x="975.0" y="327.0" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">Δx, Δy, Δz</text>
+<text x="975.0" y="348.0" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">Δroll, Δpitch, Δyaw</text>
+<text x="975.0" y="369.0" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">gripper</text>
+<path d="M975 205 V255" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ah2-16)"/>
+<text x="985" y="236" font-size="16" font-style="italic" fill="#4a4e58">bin → value</text>
+</svg>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Base:</b> Prismatic-7B, a VLM</li>
+        <li><b>Three parts:</b> two vision encoders, a small projector, a language model</li>
+        <li><b>SigLIP:</b> trained on image–caption pairs, good at <i>what</i> is in the image</li>
+        <li><b>DINOv2:</b> trained without text, good at <i>where</i> things are and their shape</li>
+        <li><b>MLP:</b> maps image features into Llama 2’s embedding space</li>
+        <li><b>Llama 2 7B</b> writes the answer; what the answer is made of comes two slides later</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Why two vision encoders?”</b> SigLIP’s caption training rewards meaning, not exact positions; DINOv2’s patch-level self-supervised training keeps spatial detail. Prismatic found the pair helps spatial reasoning.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-input">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:12px">Input: what Llama reads</h2>
+      <svg viewBox="-4 -4 1112 582" width="1104" height="574" class="new" aria-label="How OpenVLA encodes its input: each image patch goes through SigLIP and DINOv2, the two feature vectors are joined and an MLP maps them to a 4,096-number image token; the instruction is split into 23 Llama tokens, each looked up in the embedding table; Llama 2 reads the start token, 256 image tokens and 22 text tokens."><defs><marker id="ahin" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2342c9"/></marker></defs><text x="0" y="22" text-anchor="start" font-size="20" font-weight="600" fill="#4a4e58">Image</text><rect x="0" y="36" width="160" height="160" rx="6" fill="#e9e4d8" stroke="#1b1d23" stroke-width="2"/><ellipse cx="58" cy="136" rx="34" ry="11" transform="rotate(-25 58 136)" fill="#e8742a"/><path d="M88 106 Q116 146 144 106 Z" fill="#c43a2f"/><line x1="10.0" y1="36" x2="10.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="46.0" x2="160" y2="46.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="20.0" y1="36" x2="20.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="56.0" x2="160" y2="56.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="30.0" y1="36" x2="30.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="66.0" x2="160" y2="66.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="40.0" y1="36" x2="40.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="76.0" x2="160" y2="76.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="50.0" y1="36" x2="50.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="86.0" x2="160" y2="86.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="60.0" y1="36" x2="60.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="96.0" x2="160" y2="96.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="70.0" y1="36" x2="70.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="106.0" x2="160" y2="106.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="80.0" y1="36" x2="80.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="116.0" x2="160" y2="116.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="90.0" y1="36" x2="90.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="126.0" x2="160" y2="126.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="100.0" y1="36" x2="100.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="136.0" x2="160" y2="136.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="110.0" y1="36" x2="110.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="146.0" x2="160" y2="146.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="120.0" y1="36" x2="120.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="156.0" x2="160" y2="156.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="130.0" y1="36" x2="130.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="166.0" x2="160" y2="166.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="140.0" y1="36" x2="140.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="176.0" x2="160" y2="176.0" stroke="#1b1d23" stroke-opacity=".18"/><line x1="150.0" y1="36" x2="150.0" y2="196" stroke="#1b1d23" stroke-opacity=".18"/><line x1="0" y1="186.0" x2="160" y2="186.0" stroke="#1b1d23" stroke-opacity=".18"/><rect x="40.0" y="126.0" width="10.0" height="10.0" fill="none" stroke="#b3261e" stroke-width="2.5"/><text x="80.0" y="220" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">224 × 224 px</text><text x="80.0" y="241" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">16 × 16 = 256 patches</text><rect x="220" y="40" width="150" height="62" rx="10" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="295" y="68" text-anchor="middle" font-size="20" font-weight="600" fill="#14286f">SigLIP</text><text x="295" y="90" text-anchor="middle" font-size="16" font-style="italic" fill="#3a4a8a">1,152 numbers</text><rect x="220" y="132" width="150" height="62" rx="10" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="295" y="160" text-anchor="middle" font-size="20" font-weight="600" fill="#14286f">DINOv2</text><text x="295" y="182" text-anchor="middle" font-size="16" font-style="italic" fill="#3a4a8a">1,024 numbers</text><path d="M50.0 131.0 H195 V71 H220" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahin)"/><path d="M195 131.0 V163 H220" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahin)"/><text x="196" y="220" text-anchor="start" font-size="16" font-style="italic" fill="#b3261e">one patch</text><rect x="410" y="104" width="84.4" height="26" fill="#8ea0ea" stroke="#1b1d23" stroke-width="1.5"/><rect x="494.4" y="104" width="75.0" height="26" fill="#c9d2f6" stroke="#1b1d23" stroke-width="1.5"/><text x="489.6875" y="92" text-anchor="middle" font-size="16" font-style="italic" fill="#4a4e58">side by side</text><text x="489.6875" y="152" text-anchor="middle" font-size="17" font-weight="600" fill="#1b1d23">2,176 numbers</text><path d="M370 71 H390 V112 H410" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahin)"/><path d="M370 163 H390 V122" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahin)"/><rect x="605.375" y="87" width="96" height="60" rx="10" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="653.375" y="123" text-anchor="middle" font-size="20" font-weight="600" fill="#14286f">MLP</text><path d="M569.4 117 H605.375" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahin)"/><rect x="737.375" y="104" width="300" height="26" fill="#2342c9" stroke="#1b1d23" stroke-width="1.5"/><path d="M701.375 117 H737.375" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahin)"/><text x="887.375" y="92" text-anchor="middle" font-size="17" font-weight="600" fill="#14286f">one image token</text><text x="887.375" y="152" text-anchor="middle" font-size="17" font-weight="600" fill="#1b1d23">4,096 numbers</text><text x="887.375" y="174" text-anchor="middle" font-size="16" font-style="italic" fill="#4a4e58">(the size of a Llama 2 token embedding)</text><g transform="translate(0,34)"><text x="0" y="250" text-anchor="start" font-size="20" font-weight="600" fill="#4a4e58">Instruction</text><rect x="0" y="268" width="41.6" height="34" rx="6" fill="#efe9dc" stroke="#1b1d23" stroke-width="1.5"/><text x="20.8" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">&lt;s&gt;</text><rect x="46.599999999999994" y="268" width="32.4" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="62.8" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">In</text><rect x="84.0" y="268" width="23.2" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="95.6" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">:</text><rect x="112.2" y="268" width="50.8" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="137.6" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">What</text><rect x="168.0" y="268" width="69.2" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="202.6" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">action</text><rect x="242.2" y="268" width="69.2" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="276.8" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">should</text><rect x="316.4" y="268" width="41.6" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="337.2" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">the</text><rect x="363.0" y="268" width="60.0" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="393.0" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">robot</text><rect x="428.0" y="268" width="50.8" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="453.4" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">take</text><rect x="483.8" y="268" width="32.4" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="500.0" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">to</text><rect x="521.2" y="268" width="41.6" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="542.0" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">put</text><rect x="567.8000000000001" y="268" width="41.6" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="588.6" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">the</text><rect x="614.4000000000001" y="268" width="41.6" height="34" rx="6" fill="#fffefb" stroke="#b3261e" stroke-width="1.5"/><text x="635.2" y="291" text-anchor="middle" font-size="17" fill="#b3261e">car</text><rect x="661.0000000000001" y="268" width="41.6" height="34" rx="6" fill="#fffefb" stroke="#b3261e" stroke-width="1.5"/><text x="681.8" y="291" text-anchor="middle" font-size="17" fill="#b3261e">rot</text><rect x="707.6000000000001" y="268" width="32.4" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="723.8" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">in</text><rect x="745.0000000000001" y="268" width="41.6" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="765.8" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">the</text><rect x="791.6000000000001" y="268" width="41.6" height="34" rx="6" fill="#fffefb" stroke="#b3261e" stroke-width="1.5"/><text x="812.4" y="291" text-anchor="middle" font-size="17" fill="#b3261e">bow</text><rect x="838.2000000000002" y="268" width="23.2" height="34" rx="6" fill="#fffefb" stroke="#b3261e" stroke-width="1.5"/><text x="849.8" y="291" text-anchor="middle" font-size="17" fill="#b3261e">l</text><rect x="866.4000000000002" y="268" width="23.2" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="878.0" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">?</text><rect x="894.6000000000003" y="268" width="23.2" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="906.2" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">↵</text><rect x="922.8000000000003" y="268" width="41.6" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="943.6" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">Out</text><rect x="969.4000000000003" y="268" width="23.2" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="981.0" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">:</text><rect x="997.6000000000004" y="268" width="23.2" height="34" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5"/><text x="1009.2" y="291" text-anchor="middle" font-size="17" fill="#1b1d23">▁</text><text x="0" y="328" text-anchor="start" font-size="17" font-style="italic" fill="#4a4e58">23 tokens (“carrot” and “bowl” split in two). Each one looks up its row in Llama’s embedding table → 4,096 numbers.</text><text x="0" y="390" text-anchor="start" font-size="20" font-weight="600" fill="#4a4e58">Input sequence: 279 × 4,096</text><rect x="0" y="408" width="26" height="46" rx="4" fill="#efe9dc" stroke="#1b1d23" stroke-width="1.5"/><rect x="32" y="408" width="520" height="46" rx="4" fill="#2342c9" stroke="#1b1d23" stroke-width="1.5"/><line x1="40.1" y1="408" x2="40.1" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="48.2" y1="408" x2="48.2" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="56.4" y1="408" x2="56.4" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="64.5" y1="408" x2="64.5" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="72.6" y1="408" x2="72.6" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="80.8" y1="408" x2="80.8" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="88.9" y1="408" x2="88.9" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="97.0" y1="408" x2="97.0" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="105.1" y1="408" x2="105.1" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="113.2" y1="408" x2="113.2" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="121.4" y1="408" x2="121.4" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="129.5" y1="408" x2="129.5" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="137.6" y1="408" x2="137.6" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="145.8" y1="408" x2="145.8" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="153.9" y1="408" x2="153.9" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="162.0" y1="408" x2="162.0" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="170.1" y1="408" x2="170.1" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="178.2" y1="408" x2="178.2" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="186.4" y1="408" x2="186.4" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="194.5" y1="408" x2="194.5" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="202.6" y1="408" x2="202.6" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="210.8" y1="408" x2="210.8" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="218.9" y1="408" x2="218.9" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="227.0" y1="408" x2="227.0" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="235.1" y1="408" x2="235.1" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="243.2" y1="408" x2="243.2" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="251.4" y1="408" x2="251.4" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="259.5" y1="408" x2="259.5" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="267.6" y1="408" x2="267.6" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="275.8" y1="408" x2="275.8" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="283.9" y1="408" x2="283.9" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="292.0" y1="408" x2="292.0" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="300.1" y1="408" x2="300.1" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="308.2" y1="408" x2="308.2" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="316.4" y1="408" x2="316.4" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="324.5" y1="408" x2="324.5" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="332.6" y1="408" x2="332.6" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="340.8" y1="408" x2="340.8" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="348.9" y1="408" x2="348.9" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="357.0" y1="408" x2="357.0" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="365.1" y1="408" x2="365.1" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="373.2" y1="408" x2="373.2" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="381.4" y1="408" x2="381.4" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="389.5" y1="408" x2="389.5" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="397.6" y1="408" x2="397.6" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="405.8" y1="408" x2="405.8" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="413.9" y1="408" x2="413.9" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="422.0" y1="408" x2="422.0" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="430.1" y1="408" x2="430.1" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="438.2" y1="408" x2="438.2" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="446.4" y1="408" x2="446.4" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="454.5" y1="408" x2="454.5" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="462.6" y1="408" x2="462.6" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="470.8" y1="408" x2="470.8" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="478.9" y1="408" x2="478.9" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="487.0" y1="408" x2="487.0" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="495.1" y1="408" x2="495.1" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="503.2" y1="408" x2="503.2" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="511.4" y1="408" x2="511.4" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="519.5" y1="408" x2="519.5" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="527.6" y1="408" x2="527.6" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="535.8" y1="408" x2="535.8" y2="454" stroke="#fff" stroke-opacity=".35"/><line x1="543.9" y1="408" x2="543.9" y2="454" stroke="#fff" stroke-opacity=".35"/><text x="292" y="438" text-anchor="middle" font-size="19" font-weight="600" fill="#fff">256 image tokens</text><rect x="558" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="573.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="589.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="604.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="620.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="635.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="651.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="666.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="682.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="697.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="713.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="728.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="744.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="759.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="775.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="790.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="806.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="821.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="837.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="852.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="868.0" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><rect x="883.5" y="408" width="13" height="46" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1.2"/><text x="728.5" y="478" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">22 text tokens</text><text x="13" y="478" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">&lt;s&gt;</text><path d="M905.0 431 H949.0" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahin)"/><rect x="951.0" y="400" width="150" height="62" rx="10" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="1026.0" y="438" text-anchor="middle" font-size="20" font-weight="600" fill="#14286f">Llama 2 7B</text><text x="0" y="516" text-anchor="start" font-size="19" fill="#1b1d23">279 tokens, one row of 4,096 numbers each. Llama then writes 7 action tokens after it.</text></g></svg>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Llama reads one thing:</b> a list of vectors, 4,096 numbers each</li>
+        <li><b>Image:</b> 224×224, 16×16 = 256 patches</li>
+        <li><b>Per patch:</b> SigLIP 1,152 + DINOv2 1,024 = 2,176 numbers → MLP → 4,096 = one image token</li>
+        <li><b>Instruction:</b> fixed prompt “In: What action should the robot take to …? Out:”, split by Llama’s tokenizer (“car” + “rot”)</li>
+        <li><b>Each text token</b> → its row in the embedding table, as in any LLM</li>
+        <li><b>Sequence:</b> &lt;s&gt;, 256 image tokens, 22 text tokens = 279 × 4,096</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“What’s &lt;s&gt;?”</b> Start-of-sequence token, ID 1. Added to every input; Llama saw it at the start of every training text. Image tokens go right after. &lt;/s&gt; (ID 2) follows the 7 action tokens in training so the model learns to stop; at inference the code stops after 7 anyway.</li>
+        <li><b>“Why image before text?”</b> Each token only sees earlier tokens. Image first means every instruction word can attend to the whole image.</li>
+        <li><b>“Robot joint angles, past frames?”</b> No. One camera image and the instruction. One of the limits later.</li>
+        <li><b>“Is 224 px enough?”</b> Low; small objects are a few patches wide. 384 px gave no gain and ~3× training time.</li>
+        <li><b>“Which encoder layer?”</b> Second-to-last of each; the last layer is tuned to the encoder’s own training objective.</li>
+        <li><b>“Is the MLP 2 layers?”</b> Paper says 2. Released code for the two-encoder version has 3 linear layers (2,176 → 8,704 → 4,096 → 4,096).</li>
+        <li><b>“Why 4,096?”</b> Llama 2 7B’s hidden size. The MLP’s job is to put image patches in the same space as text tokens.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-actions">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:12px">Output: actions as tokens</h2>
+      <div class="dec">
+        <div class="ds new d0"><p class="dn">1 · The model writes</p><p class="big">右</p><p class="dt">token 31,803</p></div>
+        <div class="da">→</div>
+        <div class="ds new d1"><p class="dn">2 · Which bin?</p><p class="big2">197</p><p class="dt">32,000 − 31,803<br>(the last 256 tokens are the 256 bins)</p></div>
+        <div class="da">→</div>
+        <div class="ds new d2"><p class="dn">3 · Where is that bin?</p><svg viewBox="0 0 260 90" width="260" height="90" aria-hidden="true"><line x1="12" y1="40" x2="248" y2="40" stroke="#1b1d23" stroke-width="2"/><line x1="12.0" y1="34" x2="12.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="41.5" y1="34" x2="41.5" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="71.0" y1="34" x2="71.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="100.5" y1="34" x2="100.5" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="130.0" y1="34" x2="130.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="159.5" y1="34" x2="159.5" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="189.0" y1="34" x2="189.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="218.5" y1="34" x2="218.5" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="248.0" y1="34" x2="248.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><circle cx="193.9" cy="40" r="8" fill="#2342c9"/><text x="193.9" y="22" text-anchor="middle" font-size="18" font-weight="600" fill="#14286f">+0.54</text><text x="12" y="72" font-size="16" fill="#4a4e58">−1</text><text x="248" y="72" text-anchor="end" font-size="16" fill="#4a4e58">+1</text></svg><p class="dt">256 equal bins between −1 and +1</p></div>
+        <div class="da">→</div>
+        <div class="ds new d3"><p class="dn">4 · Back to real units</p><svg viewBox="0 0 260 90" width="260" height="90" aria-hidden="true"><line x1="12" y1="40" x2="248" y2="40" stroke="#1b1d23" stroke-width="2"/><line x1="12.0" y1="34" x2="12.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="41.5" y1="34" x2="41.5" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="71.0" y1="34" x2="71.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="100.5" y1="34" x2="100.5" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="130.0" y1="34" x2="130.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="159.5" y1="34" x2="159.5" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="189.0" y1="34" x2="189.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="218.5" y1="34" x2="218.5" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><line x1="248.0" y1="34" x2="248.0" y2="46" stroke="#1b1d23" stroke-opacity=".4"/><circle cx="193.9" cy="40" r="8" fill="#2342c9"/><text x="193.9" y="22" text-anchor="middle" font-size="18" font-weight="600" fill="#14286f">+1.08 cm</text><text x="12" y="72" font-size="16" fill="#4a4e58">−2 cm</text><text x="248" y="72" text-anchor="end" font-size="16" fill="#4a4e58">+2 cm</text></svg><p class="dt">this robot’s usual Δx range<br>→ <b>move 1.08 cm along x</b></p></div>
+      </div>
+      <p class="ex" style="margin-top:22px">Do this for all 7 tokens and you have one action: Δx, Δy, Δz, Δroll, Δpitch, Δyaw, gripper.</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Question:</b> how does a written character become a motion? Follow one</li>
+        <li><b>1.</b> Model writes 右 = token 31,803</li>
+        <li><b>2.</b> Last 256 tokens of 32,000 are bins: 32,000 − 31,803 = bin 197</li>
+        <li><b>3.</b> 256 equal bins over −1…+1: bin 197 ≈ +0.54</li>
+        <li><b>4.</b> −1…+1 stretched over this robot’s usual Δx range (−2…+2 cm): +0.54 → +1.08 cm</li>
+        <li><b>×7 tokens</b> = one full action</li>
+        <li><b>Training</b> runs it backwards: real moves → tokens, Llama learns to write them</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Joint angles?”</b> No. End-effector deltas: small gripper moves. The robot’s controller turns them into joint motion, which lets many robots share one format.</li>
+        <li><b>“How does −1…1 become cm?”</b> Linear stretch. Each dimension has a low–high range from the training data; −1 = low, +1 = high.</li>
+        <li><b>“Why percentiles, not min/max?”</b> One outlier would stretch the range and coarsen every bin.</li>
+        <li><b>“How precise?”</b> 4 cm span / 256 ≈ 0.16 mm per bin. Precision isn’t the problem.</li>
+        <li><b>“Why overwrite tokens instead of adding new ones?”</b> New tokens mean new random rows in the embedding table and output layer. Overwriting keeps the model’s shape, so standard LLM code works. Copied from RT-2 (PaLM-E version overwrote the 256 least-used tokens).</li>
+        <li><b>“Why the least-used ones?”</b> Any rare set works. Overwriting erases a token’s meaning; overwrite “the” or “carrot” and instructions break. Last 256 IDs are a cheap way to get rare ones.</li>
+        <li><b>“Why 256 bins?”</b> Precise enough (finer than demo noise). More bins = more classes with fewer examples each, and cross-entropy ignores that neighbouring bins are close. Also costs more tokens. Inherited from RT-1/RT-2, untested.</li>
+        <li><b>“256 or 255?”</b> 256 tokens reserved, 255 distinct values out: off-by-one in decoding (256 edges → 255 bins).</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-tokenize">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:16px">Decoding one whole action</h2>
+      <p class="says">Llama 2 writes: <span><b class="hl">右</b><b class="hl">边</b><b class="hl">奇</b><b class="hl">怪</b><b class="hl">红</b><b class="hl">茶</b><b class="hl">店</b></span><span class="tea">“the weird black-tea shop<br>on the right”</span></p>
+      <table class="tkz">
+        <tr><th>Token</th><th>Bin</th><th>Position (−1…1)</th><th>Dimension</th><th>Action</th></tr>
+        <tr><td class="tk"><span>右</span> <small>31803</small></td><td>197</td><td>+0.54</td><td>Δx</td><td><b>+1.08 cm</b></td></tr>
+        <tr><td class="tk"><span>边</span> <small>31993</small></td><td>7</td><td>−0.95</td><td>Δy</td><td><b>−1.90 cm</b></td></tr>
+        <tr><td class="tk"><span>奇</span> <small>31984</small></td><td>16</td><td>−0.88</td><td>Δz</td><td><b>−1.76 cm</b></td></tr>
+        <tr><td class="tk"><span>怪</span> <small>31985</small></td><td>15</td><td>−0.89</td><td>Δroll</td><td><b>−0.177 rad</b></td></tr>
+        <tr><td class="tk"><span>红</span> <small>31869</small></td><td>131</td><td>+0.02</td><td>Δpitch</td><td><b>+0.005 rad</b></td></tr>
+        <tr><td class="tk"><span>茶</span> <small>31954</small></td><td>46</td><td>−0.64</td><td>Δyaw</td><td><b>−0.129 rad</b></td></tr>
+        <tr><td class="tk"><span>店</span> <small>31758</small></td><td>242</td><td>0.89 (not scaled)</td><td>gripper</td><td><b>0.894</b></td></tr>
+      </table>
+      
+      <p class="ex" style="margin-top:8px;color:#8a8d95">Example ranges: position ±2 cm, rotation ±0.2 rad.</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Whole action:</b> model writes 右边奇怪红茶店</li>
+        <li><b>Each character:</b> same four steps (token → bin → −1…1 → real units)</li>
+        <li><b>Result:</b> ~1 cm forward, 2 cm left, almost 2 cm down, a twist, gripper mostly open</li>
+        <li><b>Reads as:</b> “the weird black-tea shop on the right”</li>
+        <li><b>Picked</b> to spell something; every action is a string like this, and to the model they’re only bin numbers</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Is that a real action?”</b> Valid, but chosen to spell a phrase; real actions are usually smaller. Headline-style Chinese (no 的).</li>
+        <li><b>“Top of the range?”</b> 255 bins, so exactly 1 decodes as 0.996.</li>
+        <li><b>“Why isn’t the gripper scaled?”</b> Already 0–1 open/close; it skips the per-dataset scaling.</li>
+        <li><b>“Do the characters mean anything to the model?”</b> Not after training. Chosen for being rare; robot data overwrites their old meanings.</li>
+        <li><b>“Other words hiding in there?”</b> 奇怪 (“weird”) is bins 16 and 15; also 希望 (“hope”), 右边 (“right side”); 错 (“wrong”) is bin 255.</li>
+      </ul>
+    </aside>
+  </article>
+
+
+
+  <article class="unit" id="ov-execute">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:28px">Executing an action</h2>
+      <svg viewBox="-4 -40 1112 470" width="1104" height="466" class="new" aria-label="How OpenVLA’s output moves the robot: the model outputs 7 numbers; they are added to the current gripper pose to get a target pose; inverse kinematics turns that into joint angles; joint controllers drive the motors; then a new photo is taken and the loop repeats 5 times a second."><defs><marker id="ahex" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2342c9"/></marker></defs><rect x="0" y="30" width="228" height="250" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="114.0" y="68" text-anchor="middle" font-size="20" font-weight="600" fill="#14286f">1 · OpenVLA</text><text x="114.0" y="112" text-anchor="middle" font-size="18" fill="#14286f">camera image</text><text x="114.0" y="139" text-anchor="middle" font-size="18" fill="#14286f">+ instruction</text><text x="114.0" y="166" text-anchor="middle" font-size="18" fill="#2342c9">↓</text><text x="114.0" y="193" text-anchor="middle" font-size="18" fill="#14286f">7 numbers</text><text x="114.0" y="310" text-anchor="middle" font-size="17" font-style="italic" fill="#b3261e">Δx = +1.08 cm, …</text><rect x="292" y="30" width="228" height="250" rx="12" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="406.0" y="68" text-anchor="middle" font-size="20" font-weight="600" fill="#1b1d23">2 · Target pose</text><text x="406.0" y="112" text-anchor="middle" font-size="18" fill="#1b1d23">current gripper</text><text x="406.0" y="139" text-anchor="middle" font-size="18" fill="#1b1d23">position + Δ</text><text x="406.0" y="166" text-anchor="middle" font-size="18" fill="#2342c9">↓</text><text x="406.0" y="193" text-anchor="middle" font-size="18" fill="#1b1d23">where the gripper</text><text x="406.0" y="220" text-anchor="middle" font-size="18" fill="#1b1d23">should be next</text><text x="406.0" y="310" text-anchor="middle" font-size="17" font-style="italic" fill="#b3261e">x: 30.00 → 31.08 cm</text><rect x="584" y="30" width="228" height="250" rx="12" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="698.0" y="68" text-anchor="middle" font-size="20" font-weight="600" fill="#1b1d23">3 · Inverse kinematics</text><text x="698.0" y="112" text-anchor="middle" font-size="18" fill="#1b1d23">which joint angles</text><text x="698.0" y="139" text-anchor="middle" font-size="18" fill="#1b1d23">put the gripper</text><text x="698.0" y="166" text-anchor="middle" font-size="18" fill="#1b1d23">there?</text><text x="698.0" y="193" text-anchor="middle" font-size="18" fill="#2342c9">↓</text><text x="698.0" y="220" text-anchor="middle" font-size="18" fill="#1b1d23">6 joint targets</text><rect x="876" y="30" width="228" height="250" rx="12" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="990.0" y="68" text-anchor="middle" font-size="20" font-weight="600" fill="#1b1d23">4 · Motors</text><text x="990.0" y="112" text-anchor="middle" font-size="18" fill="#1b1d23">joint controllers</text><text x="990.0" y="139" text-anchor="middle" font-size="18" fill="#1b1d23">drive each motor</text><text x="990.0" y="166" text-anchor="middle" font-size="18" fill="#1b1d23">to its target</text><text x="990.0" y="193" text-anchor="middle" font-size="18" fill="#1b1d23">at hundreds of Hz</text><text x="990.0" y="220" text-anchor="middle" font-size="18" fill="#1b1d23"></text><text x="990.0" y="310" text-anchor="middle" font-size="17" font-style="italic" fill="#b3261e">gripper: 0 = closed, 1 = open</text><path d="M228 155.0 H292" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahex)"/><path d="M520 155.0 H584" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahex)"/><path d="M812 155.0 H876" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahex)"/><path d="M990.0 322 V380 H114.0 V322" fill="none" stroke="#2342c9" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#ahex)"/><text x="552.0" y="370" text-anchor="middle" font-size="19" font-weight="600" fill="#14286f">the arm has moved → take a new photo → ask again</text><text x="552.0" y="412" text-anchor="middle" font-size="18" font-style="italic" fill="#4a4e58">5 Hz on the WidowX</text></svg>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Output</b> is a small step for the gripper, added to where it is now (30 → 31.08 cm)</li>
+        <li><b>Inverse kinematics:</b> geometry, no learning, finds the joint angles</li>
+        <li><b>Motor controllers</b> drive each joint at hundreds of Hz</li>
+        <li><b>Loop:</b> new photo, ask again, 5 Hz on the WidowX</li>
+        <li><b>Split:</b> the VLA replaces only the “decide what to do” part; the bottom of sense–plan–act is still there, which is why the same 7 numbers work on different arms</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Why not output joint angles?”</b> They’re specific to one arm. A gripper step means the same on a WidowX or a Franka, so one model can learn from many robots.</li>
+        <li><b>“Target out of reach?”</b> The robot’s software handles it: IK fails or the target is clipped to the workspace. The model doesn’t know limits.</li>
+        <li><b>“Jerky?”</b> Yes: a jump every 0.2 s, and the arm waits while the model thinks. Action chunks fix this (later).</li>
+        <li><b>“Relative to what frame?”</b> Whatever the training data used, usually the robot base. Must match exactly or the robot moves the wrong way.</li>
+        <li><b>“Gripper 0.894?”</b> 0 = closed, 1 = open, so mostly open. Robots using −1/+1 or the opposite sign get a conversion in the eval code.</li>
+      </ul>
+    </aside>
+  </article>
+
+
+  <article class="unit" id="ov-loop">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:18px">OpenVLA’s control loop</h2>
+      <svg id="lp-svg" viewBox="-4 0 1112 430" width="1104" height="426" aria-label="Animation of one OpenVLA step: the camera image and instruction are encoded into Llama’s input; Llama runs 7 forward passes, each writing one action token that is added to its input; the 7 tokens are decoded into 7 numbers and the robot moves; then a new image is taken."><defs><marker id="ahlp" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2342c9"/></marker></defs><g id="lp-img" class="lp-f"><rect x="0" y="20" width="150" height="110" rx="6" fill="#e9e4d8" stroke="#1b1d23" stroke-width="2"/><ellipse cx="50" cy="85" rx="30" ry="10" transform="rotate(-25 50 85)" fill="#e8742a"/><path d="M85 65 Q110 100 135 65 Z" fill="#c43a2f"/><rect id="lp-flash" x="0" y="20" width="150" height="110" rx="6" fill="#fff" opacity="0"/><text x="75" y="152" text-anchor="middle" font-size="17" font-style="italic" fill="#4a4e58">camera image</text></g><g id="lp-ins" class="lp-f"><rect x="0" y="190" width="150" height="74" rx="12" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="75" y="222" text-anchor="middle" font-size="17" font-weight="600" fill="#1b1d23">“put the carrot</text><text x="75" y="244" text-anchor="middle" font-size="17" font-weight="600" fill="#1b1d23">in the bowl”</text></g><g id="lp-enc" class="lp-f"><rect x="195" y="20" width="170" height="110" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2"/><text x="280" y="62" text-anchor="middle" font-size="18" font-weight="600" fill="#14286f">SigLIP + DINOv2</text><text x="280" y="86" text-anchor="middle" font-size="18" font-weight="600" fill="#14286f">+ MLP</text><text x="280" y="112" text-anchor="middle" font-size="16" font-style="italic" fill="#3a4a8a">256 image tokens</text><path d="M150 75 H195" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a"/><rect x="195" y="190" width="170" height="74" rx="12" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="280" y="222" text-anchor="middle" font-size="18" font-weight="600" fill="#1b1d23">tokenizer</text><text x="280" y="246" text-anchor="middle" font-size="16" font-style="italic" fill="#4a4e58">22 text tokens</text><path d="M150 227 H195" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a"/></g><rect x="420" y="10" width="290" height="270" rx="12" fill="#dfe5fb" stroke="#2342c9" stroke-width="2" id="lp-llama"/><text x="565" y="110" text-anchor="middle" font-size="30" font-weight="600" fill="#14286f">Llama 2 7B</text><text x="565" y="150" text-anchor="middle" font-size="20" font-weight="600" id="lp-pass" fill="#14286f"></text><circle cx="475" cy="185" r="9" fill="#fff" stroke="#2342c9" stroke-width="2" class="lp-dot"/><circle cx="505" cy="185" r="9" fill="#fff" stroke="#2342c9" stroke-width="2" class="lp-dot"/><circle cx="535" cy="185" r="9" fill="#fff" stroke="#2342c9" stroke-width="2" class="lp-dot"/><circle cx="565" cy="185" r="9" fill="#fff" stroke="#2342c9" stroke-width="2" class="lp-dot"/><circle cx="595" cy="185" r="9" fill="#fff" stroke="#2342c9" stroke-width="2" class="lp-dot"/><circle cx="625" cy="185" r="9" fill="#fff" stroke="#2342c9" stroke-width="2" class="lp-dot"/><circle cx="655" cy="185" r="9" fill="#fff" stroke="#2342c9" stroke-width="2" class="lp-dot"/><text x="565" y="232" text-anchor="middle" font-size="16" font-style="italic" id="lp-sub" fill="#3a4a8a"></text><path d="M365 75 H400 V326" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a lp-e1"/><path d="M300 264 V302 H392 a8 8 0 0 1 16 0 H500 V326" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a lp-e1"/><text x="900" y="28" text-anchor="middle" font-size="16" font-style="italic" fill="#4a4e58">writes one token per pass</text><rect x="770" y="42" width="38" height="48" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5" class="lp-slot"/><text x="789" y="76" text-anchor="middle" font-size="26" class="lp-ch" fill="#b3261e"></text><rect x="815" y="42" width="38" height="48" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5" class="lp-slot"/><text x="834" y="76" text-anchor="middle" font-size="26" class="lp-ch" fill="#b3261e"></text><rect x="860" y="42" width="38" height="48" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5" class="lp-slot"/><text x="879" y="76" text-anchor="middle" font-size="26" class="lp-ch" fill="#b3261e"></text><rect x="905" y="42" width="38" height="48" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5" class="lp-slot"/><text x="924" y="76" text-anchor="middle" font-size="26" class="lp-ch" fill="#b3261e"></text><rect x="950" y="42" width="38" height="48" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5" class="lp-slot"/><text x="969" y="76" text-anchor="middle" font-size="26" class="lp-ch" fill="#b3261e"></text><rect x="995" y="42" width="38" height="48" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5" class="lp-slot"/><text x="1014" y="76" text-anchor="middle" font-size="26" class="lp-ch" fill="#b3261e"></text><rect x="1040" y="42" width="38" height="48" rx="6" fill="#fffefb" stroke="#1b1d23" stroke-width="1.5" class="lp-slot"/><text x="1059" y="76" text-anchor="middle" font-size="26" class="lp-ch" fill="#b3261e"></text><path d="M710 66 H766" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a lp-e2"/><g id="lp-dec" class="lp-f"><path d="M920 92 V112" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a"/><text x="920" y="132" text-anchor="middle" font-size="16" font-style="italic" fill="#4a4e58">bin → value</text><text x="800" y="156" text-anchor="start" font-size="16" fill="#1b1d23">Δx  +1.08 cm</text><text x="800" y="177" text-anchor="start" font-size="16" fill="#1b1d23">Δy  −1.90 cm</text><text x="800" y="198" text-anchor="start" font-size="16" fill="#1b1d23">Δz  −1.76 cm</text><text x="800" y="219" text-anchor="start" font-size="16" fill="#1b1d23">Δroll  −0.18 rad</text><text x="960" y="156" text-anchor="start" font-size="16" fill="#1b1d23">Δpitch  +0.01 rad</text><text x="960" y="177" text-anchor="start" font-size="16" fill="#1b1d23">Δyaw  −0.13 rad</text><text x="960" y="198" text-anchor="start" font-size="16" fill="#1b1d23">gripper  0.89</text></g><path id="lp-a1" d="M830 226 V240" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a"/><g id="lp-tp" class="lp-f"><rect x="780" y="240" width="100" height="56" rx="10" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="830" y="262" text-anchor="middle" font-size="16" font-weight="600" fill="#1b1d23">Target pose</text><text x="830" y="284" text-anchor="middle" font-size="13" font-style="italic" fill="#b3261e">x + 1.08 cm</text></g><path id="lp-a2" d="M880 268 H892" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a"/><g id="lp-ik" class="lp-f"><rect x="892" y="240" width="100" height="56" rx="10" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="942" y="262" text-anchor="middle" font-size="16" font-weight="600" fill="#1b1d23">Inverse kin.</text><text x="942" y="284" text-anchor="middle" font-size="14" font-style="italic" fill="#b3261e">joint angles</text></g><path id="lp-a3" d="M992 268 H1004" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a"/><g id="lp-mo" class="lp-f"><rect x="1004" y="240" width="100" height="56" rx="10" fill="#fffefb" stroke="#1b1d23" stroke-width="2"/><text x="1054" y="262" text-anchor="middle" font-size="16" font-weight="600" fill="#1b1d23">Motors</text><text x="1054" y="284" text-anchor="middle" font-size="13" font-style="italic" fill="#b3261e">hundreds of Hz</text></g><path id="lp-a4" d="M1054 296 V306" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a"/><g id="lp-armg" class="lp-f"><rect x="1036" y="380" width="64" height="10" fill="#1b1d23"/><rect x="1062" y="346" width="12" height="36" fill="#1b1d23"/><g id="lp-arm" style="transform-origin:1068px 348px;transition:transform .9s ease-in-out"><line x1="1068" y1="348" x2="1022" y2="316" stroke="#1b1d23" stroke-width="10" stroke-linecap="round"/><circle cx="1068" cy="348" r="8" fill="#1b1d23"/><g id="lp-fore" style="transform-origin:1022px 316px;transition:transform .9s ease-in-out"><line x1="1022" y1="316" x2="990" y2="340" stroke="#2342c9" stroke-width="8" stroke-linecap="round"/><circle cx="1022" cy="316" r="7" fill="#2342c9"/><path d="M990 340 l-12 4 M990 340 l-2 12" stroke="#2342c9" stroke-width="5" stroke-linecap="round" fill="none"/></g></g><text x="1104" y="414" text-anchor="end" font-size="17" font-weight="600" fill="#1b1d23">robot moves</text></g><text x="0" y="316" text-anchor="start" font-size="17" font-weight="600" fill="#4a4e58">Llama’s input</text><g id="lp-ctx" class="lp-f"><rect x="0" y="330" width="14" height="40" rx="3" fill="#efe9dc" stroke="#1b1d23" stroke-width="1.2"/><rect x="18" y="330" width="420" height="40" rx="3" fill="#2342c9" stroke="#1b1d23" stroke-width="1.2"/><text x="228" y="356" text-anchor="middle" font-size="17" font-weight="600" fill="#fff">256 image tokens</text><rect x="442" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="454" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="466" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="478" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="490" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="502" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="514" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="526" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="538" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="550" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="562" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="574" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="586" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="598" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="610" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="622" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="634" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="646" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="658" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="670" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="682" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><rect x="694" y="330" width="10" height="40" rx="2" fill="#fffefb" stroke="#1b1d23" stroke-width="1"/><text x="574" y="390" text-anchor="middle" font-size="15" font-style="italic" fill="#4a4e58">22 text tokens</text></g><g class="lp-cx" opacity="0"><rect x="712" y="330" width="26" height="40" rx="3" fill="#fbe3e1" stroke="#b3261e" stroke-width="1.5"/><text x="725" y="357" text-anchor="middle" font-size="17" fill="#b3261e"></text></g><g class="lp-cx" opacity="0"><rect x="742" y="330" width="26" height="40" rx="3" fill="#fbe3e1" stroke="#b3261e" stroke-width="1.5"/><text x="755" y="357" text-anchor="middle" font-size="17" fill="#b3261e"></text></g><g class="lp-cx" opacity="0"><rect x="772" y="330" width="26" height="40" rx="3" fill="#fbe3e1" stroke="#b3261e" stroke-width="1.5"/><text x="785" y="357" text-anchor="middle" font-size="17" fill="#b3261e"></text></g><g class="lp-cx" opacity="0"><rect x="802" y="330" width="26" height="40" rx="3" fill="#fbe3e1" stroke="#b3261e" stroke-width="1.5"/><text x="815" y="357" text-anchor="middle" font-size="17" fill="#b3261e"></text></g><g class="lp-cx" opacity="0"><rect x="832" y="330" width="26" height="40" rx="3" fill="#fbe3e1" stroke="#b3261e" stroke-width="1.5"/><text x="845" y="357" text-anchor="middle" font-size="17" fill="#b3261e"></text></g><g class="lp-cx" opacity="0"><rect x="862" y="330" width="26" height="40" rx="3" fill="#fbe3e1" stroke="#b3261e" stroke-width="1.5"/><text x="875" y="357" text-anchor="middle" font-size="17" fill="#b3261e"></text></g><g class="lp-cx" opacity="0"><rect x="892" y="330" width="26" height="40" rx="3" fill="#fbe3e1" stroke="#b3261e" stroke-width="1.5"/><text x="905" y="357" text-anchor="middle" font-size="17" fill="#b3261e"></text></g><path id="lp-up" d="M565 330 V284" fill="none" stroke="#2342c9" stroke-width="2.5" marker-end="url(#ahlp)" class="lp-a"/><text x="565" y="412" text-anchor="middle" font-size="16" font-style="italic" id="lp-cap" fill="#4a4e58"></text></svg>
+      <div class="lpctl" id="lp-ctl"><span id="lp-step"></span><button id="lp-prev" type="button">← Prev step</button><button id="lp-next" type="button">Next step →</button></div>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Click Next step</b> to walk through it, 15 steps</li>
+        <li><b>Inputs:</b> camera image → encoders → 256 image tokens; instruction → 22 text tokens</li>
+        <li><b>Pass 1</b> reads all 279 tokens and writes the first action token</li>
+        <li><b>Passes 2–7:</b> each new token is added to the input and the model writes the next. 7 passes for one step</li>
+        <li><b>Decode:</b> 7 tokens → 7 numbers</li>
+        <li><b>Execute:</b> add the step to the current pose, inverse kinematics, motors move the arm (previous slide, now in the loop)</li>
+        <li><b>Repeat:</b> new photo, start again. About 6 times a second on an RTX 4090</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Does each pass re-read all 279 tokens?”</b> No. The first pass stores each token’s attention keys and values (the KV cache); passes 2–7 only process the one new token. They’re still slow because each pass reads all 7B weights from memory.</li>
+        <li><b>“Is the image re-encoded every pass?”</b> No, once per step. It’s re-encoded only when a new photo is taken.</li>
+        <li><b>“How long is one step?”</b> Around 150–170 ms of model time on an RTX 4090, then the arm moves.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-training">
+    <div class="frame"><div class="slide">
+      <h2>Training</h2>
+      <div class="nums">
+        <div><p class="n">970k</p><p class="l">robot episodes from Open X-Embodiment</p></div>
+        <div><p class="n">27</p><p class="l">passes over the data, until action-token accuracy passed 95%</p></div>
+        <div><p class="n">64 × 14</p><p class="l">A100 GPUs × days: about 21,500 GPU-hours</p></div>
+        <div><p class="n">224 px</p><p class="l">image size: 384 px gave no gain and trained about 3× slower</p></div>
+      </div>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Data:</b> ~970k Open X-Embodiment episodes, kept only single-arm, end-effector control, third-person camera</li>
+        <li><b>Mixture:</b> Octo’s weights; DROID at 10%, dropped for the last third</li>
+        <li><b>Epochs:</b> 27, until action-token accuracy passed 95%. LLMs usually see data ~once; here success kept rising with accuracy</li>
+        <li><b>Compute:</b> 64 A100s × 14 days ≈ 21,500 GPU-hours, batch 2048, LR 2e-5 fixed</li>
+        <li><b>Resolution:</b> 224 px; 384 px gave nothing and took ~3× longer</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Why drop so much of Open X-Embodiment?”</b> Mixed action formats (joints, two arms, wrist-only cameras) would make the 7 tokens mean different things on different robots.</li>
+        <li><b>“What is action-token accuracy?”</b> How often the top token is exactly the right bin, given the true previous tokens, on training data.</li>
+        <li><b>“Doesn’t 27 epochs overfit?”</b> Scarce robot data, need for precision, test robots close to training. The paper reports it working without explaining why.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-finetune">
+    <div class="frame"><div class="slide">
+      <h2>Fine-tuning it</h2>
+      <ul class="bul">
+        <li>LoRA trains about 1.4% of the weights and matches full fine-tuning</li>
+        <li>The paper used 10–150 demos per task</li>
+        <li>One A100 for 10–15 hours</li>
+        <li>Runs in 7 GB of GPU memory in 4-bit, with the same success rate</li>
+      </ul>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>LoRA:</b> trains ~1.4% of the weights, matches full fine-tuning (68.2% vs 69.7%)</li>
+        <li><b>Data:</b> 10–150 demos per task in the paper</li>
+        <li><b>Compute:</b> one A100, 10–15 hours; 48 GB fits a batch of 12, 80 GB a batch of 24</li>
+        <li><b>Running:</b> 15 GB in bf16, 7 GB in 4-bit with the same success, ~6 Hz on an RTX 4090</li>
+        <li><b>Catch:</b> demos must be converted to RLDS and registered (which camera, how actions map to the 7 numbers)</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“What is LoRA?”</b> Train a small low-rank correction added to each big weight matrix (rank 32). Less memory and compute; merged back at the end.</li>
+        <li><b>“Must I use RLDS?”</b> No, a plain PyTorch dataset works too. RLDS is better tested.</li>
+        <li><b>“Must my robot use the 7 numbers?”</b> Yes: gripper Δposition, Δrotation, open/close. Convert joint-angle data first.</li>
+        <li><b>“Smaller GPU?”</b> Inference: ~15 GB bf16, 7 GB 4-bit with same success (71.9% vs 71.3%), ~6 Hz on an RTX 4090. Fine-tuning a 4-bit model is possible, with some quality loss.</li>
+        <li><b>“Why only 6 Hz?”</b> Each token is a full pass over 7B weights; reading ~15 GB takes ~15 ms on a 4090. 7 tokens + image ≈ 150–170 ms.</li>
+        <li><b>“How many demos?”</b> Paper: 10–150 per task. Fewer for simple single-object tasks, more for varied scenes.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-bench">
+    <div class="frame"><div class="slide">
+      <h2 class="vt">The benchmark: BridgeData V2</h2>
+      <div class="vs">
+        <figure><p class="vl"><b>“Stack the cups”</b></p><video src="widowx-stack.mp4" muted loop playsinline preload="auto" aria-label="OpenVLA on a WidowX arm stacks a blue cup onto a red cup in a toy sink"></video></figure>
+        <figure><p class="vl"><b>“Put the eggplant into the pot”</b>, after a missed grasp</p><video src="widowx-eggplant.mp4" muted loop playsinline preload="auto" aria-label="OpenVLA on a WidowX arm misses its first grasp of a toy eggplant, retries and moves it toward the pot"></video></figure>
+      </div>
+      <p class="ex" style="margin-top:12px;color:#8a8d95">OpenVLA, zero-shot on BridgeData V2 tasks (real robot, 1.5× speed). Videos: OpenVLA project page</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Setup:</b> WidowX, a small low-cost arm, in a toy kitchen sink (BridgeData V2)</li>
+        <li><b>Test:</b> instructions like “stack the cups”, several trials each, a person scores pass/fail</li>
+        <li><b>Stresses:</b> new backgrounds and distractors, positions, objects, picking the right object</li>
+        <li><b>Right clip:</b> misses, retries. Closed loop: re-decides every step from the camera</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Zero-shot = never saw these tasks?”</b> Means no fine-tuning for this eval. The WidowX and this kind of scene are in training; test setups vary objects, positions, distractors.</li>
+        <li><b>“Who judges success?”</b> A human, per trial. Hence error bars and hard cross-paper comparisons.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-bench-franka">
+    <div class="frame"><div class="slide">
+      <h2 class="vt">The fine-tuning test: a new Franka setup</h2>
+      <div class="vs">
+        <figure><p class="vl"><b>“Flip the pot upright”</b></p><video src="franka-flip_pot_upright.mp4" muted loop playsinline preload="auto" aria-label="OpenVLA on a Franka arm grasps a pot lying on its side and sets it upright"></video></figure>
+        <figure><p class="vl"><b>“Move the white salt shaker onto the plate”</b></p><video src="franka-move_salt_shaker_onto_plate.mp4" muted loop playsinline preload="auto" aria-label="OpenVLA on a Franka arm picks the salt shaker from several objects and places it on a plate"></video></figure>
+      </div>
+      <p class="ex" style="margin-top:12px;color:#8a8d95">OpenVLA after fine-tuning on 10–150 demos per task (real robot). Videos: OpenVLA project page</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Second test:</b> a robot OpenVLA never trained on, a Franka</li>
+        <li><b>Fine-tune</b> on a few dozen to 150 demos per task</li>
+        <li><b>Left:</b> single skill, flip a pot upright</li>
+        <li><b>Right:</b> instruction decides: white salt shaker onto the plate, among other objects</li>
+        <li><b>OpenVLA’s edge</b> is the second kind: it already knows “salt shaker” and “plate”</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Why fine-tune at all?”</b> New body, camera position, action scale. Pretraining is a head start; demos teach the specifics.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="ov-experiments">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:16px">Results</h2>
+      <div class="two">
+        <div><p class="cap">Out of the box</p>
+          <p class="bt">WidowX, BridgeData V2 · 17 tasks</p>
+<div class="br"><span class="bn">RT-1-X</span><span class="bb"><i style="width:18.5%"></i></span><span class="bv">18.5%</span></div>
+<div class="br"><span class="bn">Octo</span><span class="bb"><i style="width:20.0%"></i></span><span class="bv">20.0%</span></div>
+<div class="br"><span class="bn">RT-2-X</span><span class="bb"><i style="width:50.6%"></i></span><span class="bv">50.6%</span></div>
+<div class="br us"><span class="bn">OpenVLA</span><span class="bb"><i style="width:70.6%"></i></span><span class="bv">70.6%</span></div>
+          <p class="bt">Google robot · 12 tasks</p>
+<div class="br"><span class="bn">RT-1-X</span><span class="bb"><i style="width:33.3%"></i></span><span class="bv">33.3%</span></div>
+<div class="br"><span class="bn">Octo</span><span class="bb"><i style="width:26.7%"></i></span><span class="bv">26.7%</span></div>
+<div class="br"><span class="bn">RT-2-X</span><span class="bb"><i style="width:78.3%"></i></span><span class="bv">78.3%</span></div>
+<div class="br us"><span class="bn">OpenVLA</span><span class="bb"><i style="width:85.0%"></i></span><span class="bv">85.0%</span></div>
+        </div>
+        <div><p class="cap">Fine-tuned to a new Franka setup</p>
+          <p class="bt">Franka Tabletop</p>
+<div class="br"><span class="bn">Diffusion Policy</span><span class="bb"><i style="width:48.5%"></i></span><span class="bv">48.5%</span></div>
+<div class="br"><span class="bn">Octo</span><span class="bb"><i style="width:43.4%"></i></span><span class="bv">43.4%</span></div>
+<div class="br"><span class="bn">OpenVLA, no robot pretraining</span><span class="bb"><i style="width:43.4%"></i></span><span class="bv">43.4%</span></div>
+<div class="br us"><span class="bn">OpenVLA</span><span class="bb"><i style="width:67.2%"></i></span><span class="bv">67.2%</span></div>
+          <p class="bt">Franka DROID</p>
+<div class="br"><span class="bn">Diffusion Policy</span><span class="bb"><i style="width:35.0%"></i></span><span class="bv">35.0%</span></div>
+<div class="br"><span class="bn">Octo</span><span class="bb"><i style="width:38.3%"></i></span><span class="bv">38.3%</span></div>
+<div class="br"><span class="bn">OpenVLA, no robot pretraining</span><span class="bb"><i style="width:21.7%"></i></span><span class="bv">21.7%</span></div>
+<div class="br us"><span class="bn">OpenVLA</span><span class="bb"><i style="width:58.3%"></i></span><span class="bv">58.3%</span></div>
+        </div>
+      </div>
+      <p class="ex" style="margin-top:10px;color:#8a8d95">Mean success rate. Source: OpenVLA paper, Tables 4, 6 and 7</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Left, out of the box:</b> WidowX 70.6% vs RT-2-X 50.6%; Google robot 85.0% vs 78.3%</li>
+        <li><b>RT-1-X, Octo</b> (small, from scratch) far behind</li>
+        <li><b>Right, fine-tuned Franka:</b> OpenVLA best average in both setups</li>
+        <li><b>“No robot pretraining”</b> row = fine-tuned straight from the VLM; Open X-Embodiment pretraining makes the difference</li>
+        <li><b>Split:</b> Diffusion Policy still wins narrow single-instruction tasks; OpenVLA is the only method ≥50% on every task</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Where did RT-2-X win?”</b> Unfamiliar concepts (“Coke can near Taylor Swift”). Larger internet pretraining plus co-fine-tuning on web data.</li>
+        <li><b>“How many trials?”</b> Several per task (e.g. 10 in-distribution for “put carrot in bowl”), so error bars of a few points.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <p class="sec-head">Limitations</p>
+  <article class="unit" id="limits">
+    <div class="frame"><div class="slide">
+      <h2>Where OpenVLA falls short</h2>
+      <div class="cards3"><div class="c3 new d0"><h3>Slow</h3><p>Writing 7 tokens one at a time through a 7B model gives about 6 actions a second, too slow for 50 Hz control.</p></div><div class="c3 new d1"><h3>One step per call</h3><p>Every action needs a full pass of the model, so motion can be jerky.</p></div><div class="c3 new d2"><h3>Rounded, clipped actions</h3><p>256 bins per dimension; anything beyond the 1st or 99th percentile is clipped.</p></div><div class="c3 new d3"><h3>Limited senses</h3><p>It sees one third-person camera image, with no wrist camera and no joint or gripper state.</p></div><div class="c3 new d4"><h3>Big</h3><p>7B parameters, 75× Octo’s 93M. Pretraining took 64 A100s for two weeks.</p></div><div class="c3 new d4"><h3>Forgets some web knowledge</h3><p>Trained on robot data only, it trails RT-2-X on unfamiliar concepts.</p></div></div>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Six costs</b> of the design</li>
+        <li><b>Slow:</b> 7 tokens one at a time through 7B, ~6 Hz. OK for tabletop, too slow for 50 Hz bimanual</li>
+        <li><b>One step per call:</b> no chunks, every action a fresh call, jerky</li>
+        <li><b>Rounded, clipped:</b> 256 bins; top and bottom 1% clipped, often the fast motions</li>
+        <li><b>Limited senses:</b> one image, no wrist camera, no robot state; must judge gripper position from pixels</li>
+        <li><b>Big:</b> 7B, 75× Octo; 64 A100s × 2 weeks to pretrain</li>
+        <li><b>Forgets web knowledge:</b> robot-only training, trails RT-2-X on unfamiliar concepts</li>
+        <li><b>Next:</b> what later models changed about the output</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Which matters most?”</b> Speed and no chunks; OFT and π0 both fixed these first. OFT’s 26× speed-up comes mostly from parallel decoding and chunking.</li>
+        <li><b>“Why not add a wrist camera?”</b> You can, but pretraining never saw one. OFT adds it in fine-tuning.</li>
+        <li><b>“Where did RT-2-X win?”</b> Concepts needing web knowledge, e.g. a can next to a celebrity photo. Larger internet pretraining and co-fine-tuning on web data.</li>
+      </ul>
+    </aside>
+  </article>
+
+
+  <article class="unit" id="lim-carrot">
+    <div class="frame"><div class="slide">
+      <h2 class="vt">“Put the carrot in the bowl”</h2>
+      <div class="vs">
+        <figure><p class="vl"><b>Diffusion Policy</b>, trained from scratch: <span class="ok">succeeds</span></p><video src="dp--put_carrot.mp4" muted loop playsinline preload="auto" aria-label="Diffusion Policy on a Franka arm picks up a carrot and puts it in a red bowl"></video></figure>
+        <figure><p class="vl"><b>OpenVLA</b>, pretrained, then fine-tuned: <span class="bad">fails</span></p><video src="openvla--put_carrot.mp4" muted loop playsinline preload="auto" aria-label="OpenVLA on a Franka arm attempts to grasp a carrot and fails"></video></figure>
+      </div>
+      <p class="ex" style="margin-top:12px;color:#8a8d95">Videos: OpenVLA project page, Franka fine-tuning comparisons</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Our carrot,</b> on a real Franka</li>
+        <li><b>Same small demo set</b> for both models</li>
+        <li><b>Diffusion Policy</b> (small, from scratch) succeeds; <b>OpenVLA</b> (7B, ~1M pretraining demos) fails</li>
+        <li><b>Paper agrees:</b> narrow, precise single-instruction tasks favour Diffusion Policy; OpenVLA wins with several objects and an instruction that picks one</li>
+        <li><b>Why:</b> binned actions, one step at a time at a few Hz, no state, one 224 px image. Diffusion Policy: smooth continuous chunks, sees robot state</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Is one clip fair?”</b> No, one rollout. Over 10 trials: Diffusion Policy 90%, OpenVLA 70%. Out-of-distribution version: OpenVLA 40%, DP 20%.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="lim-taylor">
+    <div class="frame"><div class="slide">
+      <h2 class="vt">“Move the Coke can near Taylor Swift”</h2>
+      <div class="vs">
+        <figure><p class="vl"><b>RT-2-X</b>, 55B, co-trained on web data: <span class="ok">succeeds</span></p><video src="rt2x--taylor.mp4" muted loop playsinline preload="auto" aria-label="RT-2-X moves a Coke can next to the correct photo"></video></figure>
+        <figure><p class="vl"><b>OpenVLA</b>, 7B, fine-tuned on robot data only: <span class="bad">fails</span></p><video src="openvla--taylor.mp4" muted loop playsinline preload="auto" aria-label="OpenVLA attempts to move a Coke can next to a photo and fails"></video></figure>
+      </div>
+      <p class="ex" style="margin-top:12px;color:#8a8d95">Videos: OpenVLA project page, Google robot comparisons</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Different failure:</b> no robot demo mentions Taylor Swift; it needs web knowledge</li>
+        <li><b>RT-2-X succeeds,</b> OpenVLA fails</li>
+        <li><b>Paper’s reason:</b> RT-2-X’s larger internet pretraining, and it kept training on web data alongside robot data</li>
+        <li><b>OpenVLA:</b> robot data only, so it forgot</li>
+        <li><b>Contrast:</b> carrot = motor precision, this = web knowledge</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Is OpenVLA worse overall?”</b> No: +16.5 points over RT-2-X across 29 tasks. RT-2-X’s edge is concepts that need the web.</li>
+      </ul>
+    </aside>
+  </article>
+
+
+
+  <p class="sec-head">What came after</p>
+  <article class="unit" id="outputs">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:28px">Better ways to output actions</h2>
+      <div class="cards3"><div class="c3 new d0"><h3>Action chunking</h3><p>Predict the next 8–50 steps in one call instead of one step, so the model runs less often and the motion is smoother.</p><p class="kw">ACT (2023), OpenVLA-OFT (2025)</p></div><div class="c3 new d1"><h3>FAST tokens</h3><p>Compress a whole chunk of motion, then write it as a few tokens.</p><p class="kw">π0-FAST (Jan 2025)</p></div><div class="c3 new d2"><h3>Flow matching</h3><p>A separate action expert turns random noise into a smooth, continuous chunk in about 10 steps.</p><p class="kw">π0 (2024), SmolVLA (2025)</p></div></div>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Focus:</b> how actions come out of the model</li>
+        <li><b>Chunking:</b> many future steps per call (OFT: 8–25, π0: 50). Fewer model calls, smoother motion. ACT introduced it in 2023</li>
+        <li><b>FAST:</b> keeps tokens, but compresses a chunk first (DCT, as in JPEG), so a few tokens cover many steps</li>
+        <li><b>Flow matching:</b> π0’s action expert, ~300M next to a 3B VLM. Starts from noise, refines a 50-step continuous chunk in 10 steps. Now the standard design</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“What did OpenVLA-OFT get?”</b> Same weights, new fine-tuning: one parallel pass, chunks, continuous L1-regression head. 26× faster; LIBERO 76.5% → 97.1%.</li>
+        <li><b>“Why doesn’t chunking work with plain tokens?”</b> Written one at a time, a chunk costs one pass per number. It only pays off with parallel decoding, compression (FAST) or an action expert.</li>
+        <li><b>“What is flow matching, roughly?”</b> Train a network to predict which direction moves a noisy chunk towards a real one. At run time, start from noise and take ~10 small steps.</li>
+        <li><b>“Why beat regression?”</b> If demos go round an obstacle both ways, regression averages them into a path through it. Flow matching picks one.</li>
+        <li><b>“What about the other limits?”</b> Wrist cameras and robot state became standard inputs (OFT, π0). Web-knowledge loss: π0.5 keeps co-training on web data. Size wasn’t fixed: leading models are still billions of parameters.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <p class="sec-head">Beyond OpenVLA</p>
+  <article class="unit" id="built-on">
+    <div class="frame"><div class="slide">
+      <h2 class="vt">Built on OpenVLA</h2>
+      <div class="tile solo"><p class="tk2"><span>Reasoning</span> ECoT</p><div class="med"><video src="ecot.mp4" muted loop playsinline preload="auto" aria-label="ECoT robot demo with its written plan, subtask, object boxes and gripper position beside the video"></video></div><p class="tc">Writes a plan, subtask and object boxes before each action, and scores 28 points higher on hard generalization tasks</p></div>
+      <p class="ex" style="margin-top:6px;color:#8a8d95">Video: ECoT project page (Zawalski et al., 2024)</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Open end to end,</b> so people changed it, probed it, attacked it, and moved it to new robots. Four examples</li>
+        <li><b>ECoT:</b> writes plan, subtask, object boxes and gripper position before each action</li>
+        <li><b>Readable</b> reasoning, and +28 points on hard generalization tasks</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Doesn’t all that text slow it down?”</b> Yes, many more tokens per action. Follow-ups reason less often or in shorter form.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="built-on-2">
+    <div class="frame"><div class="slide">
+      <h2 class="vt">Built on OpenVLA</h2>
+      <div class="tile solo"><p class="tk2"><span>Interpretability</span> Mechanistic steering</p><div class="med"><img src="steering.png" alt="Steering framework: find feed-forward neurons tied to words like fast and quick, then activate them at run time; shown on π0 with a UR5 arm and OpenVLA in LIBERO simulation"></div><p class="tc">Turning up neurons linked to words like “fast”, “up” and “careful” changes how the robot moves, without retraining</p></div>
+      <p class="ex" style="margin-top:6px;color:#8a8d95">Figure: Häon et al., CoRL 2025, Figure 1</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Interpretability:</b> find neurons whose top words are “fast”, “quick”, “up”, “careful”</li>
+        <li><b>Turn them up</b> while the robot runs: it moves faster or higher</li>
+        <li><b>No retraining</b></li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Shown on OpenVLA?”</b> Yes, in the LIBERO simulator. The real-robot demo used π0 on a UR5.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="built-on-3">
+    <div class="frame"><div class="slide">
+      <h2 class="vt">Built on OpenVLA</h2>
+      <div class="tile solo"><p class="tk2"><span>Attack</span> Adversarial patches</p><div class="med"><div class="pair"><figure><video src="attack-benign.mp4" muted loop playsinline preload="auto" aria-label="OpenVLA picks up a carrot with no patch in view"></video><figcaption>no patch</figcaption></figure><figure><video src="attack-adversarial.mp4" muted loop playsinline preload="auto" aria-label="With a colourful patch on the table, OpenVLA fails to pick up the carrot"></video><figcaption>patch on the table</figcaption></figure></div></div><p class="tc">A small printed patch in view makes OpenVLA fail, in up to 100% of trials in simulation</p></div>
+      <p class="ex" style="margin-top:6px;color:#8a8d95">Videos: vlaattacker.github.io (Wang et al., 2024)</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Attack:</b> small colourful printed patch on the table</li>
+        <li><b>Left,</b> no patch: picks up the carrot. <b>Right,</b> patch: fails</li>
+        <li><b>Up to 100% failure</b> in simulation</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Any defence?”</b> Partly: adversarial training, input filtering. No complete defence yet, for any vision model.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="built-on-4">
+    <div class="frame"><div class="slide">
+      <h2 class="vt">Built on OpenVLA</h2>
+      <div class="tile solo"><p class="tk2"><span>New body</span> RaceVLA</p><div class="med"><img src="racevla.png" alt="RaceVLA overview: OpenVLA fine-tuned on drone racing episodes, flying through gates from an onboard camera"></div><p class="tc">OpenVLA-7B fine-tuned on racing-drone flights, flying through gates</p></div>
+      <p class="ex" style="margin-top:6px;color:#8a8d95">Figure: RaceVLA project page (Serpiva et al., 2025)</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>RaceVLA:</b> OpenVLA fine-tuned to fly racing drones through gates, from the drone’s camera</li>
+        <li><b>Same model,</b> a robot with no arm at all</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“How did the actions change?”</b> 4 numbers instead of 7: three velocities and a yaw rate.</li>
+      </ul>
+    </aside>
+  </article>
+
+
+
+  <article class="unit" id="next">
+    <div class="frame"><div class="slide">
+      <h2>Where VLAs went next</h2>
+      <table class="cmp nx"><tr><th>Direction</th><th>What changed</th><th>Key work</th></tr><tr class="new d1"><td>Data</td><td>From lab datasets to community data to big in-house robot fleets, plus human videos and simulation</td><td>Open X-Embodiment, LeRobot datasets, Qwen-VLA (May 2026)</td></tr><tr class="new d2"><td>Reasoning</td><td>Think or plan in text before acting; a slow “brain” model steering a fast motor policy</td><td>π0.5, Gemini Robotics 1.5, Figure Helix</td></tr><tr class="new d3"><td>Learning from practice</td><td>After imitation, improve with reinforcement learning on the robot’s own attempts</td><td>π*0.6 (Nov 2025)</td></tr></table>
+      <p class="ex">Since π0, most progress in VLAs has come from data and training recipes.</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Data:</b> lab datasets → community (LeRobot) → company fleets, plus human video and simulation</li>
+        <li><b>Reasoning:</b> plan in words before acting, or a slow model steering a fast policy (π0.5, Gemini Robotics 1.5, Figure Helix)</li>
+        <li><b>Practice:</b> RL on the robot’s own attempts after imitation (π*0.6)</li>
+        <li><b>Big picture:</b> since π0 the design has settled (VLM + continuous action chunks: π0.5, Gemini Robotics, GR00T)</li>
+        <li><b>Gains since</b> come from data and training: web co-training, subtask reasoning, learning from own attempts</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>““Slow brain, fast policy”?”</b> A big model picks the next step at a few Hz, often in words; a small one turns it into motor commands at a high rate.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="try-it">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:22px">Try it yourself</h2>
+      <div class="ft4 new">
+        <div><p class="fn">1</p><p class="fh">Get an arm</p><p class="fb">A low-cost SO-101 pair, where the follower arm copies the leader arm you move. You can also start in simulation.</p></div>
+        <div><p class="fn">2</p><p class="fh">Record demos</p><p class="fb">Do the task a few dozen times with the leader arm. LeRobot records the cameras and motions.</p></div>
+        <div><p class="fn">3</p><p class="fh">Fine-tune SmolVLA</p><p class="fb">Start from the pretrained 450M model. One consumer GPU is enough.</p></div>
+        <div><p class="fn">4</p><p class="fh">Run it</p><p class="fb">The fine-tuned policy drives the follower arm on its own.</p></div>
+      </div>
+      <p class="ex" style="margin-top:28px">SmolVLA: Hugging Face’s small open VLA, the same design as π0. LeRobot: their open-source library for recording, training and running robot policies.</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>For anyone who wants to try:</b> no 48 GB GPU needed</li>
+        <li><b>Arm:</b> SO-101, leader + follower, low-cost; or simulation</li>
+        <li><b>Demos:</b> a few dozen with the leader arm, recorded by LeRobot</li>
+        <li><b>Model:</b> SmolVLA, 450M, small VLM + flow-matching action expert, like π0</li>
+        <li><b>Training:</b> one consumer GPU</li>
+        <li><b>Docs:</b> huggingface.co/docs/lerobot</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“What is SmolVLA?”</b> Hugging Face, Jun 2025. 450M: SmolVLM2 (first 16 layers) + ~100M action expert, 50-step chunks, pretrained on 487 community LeRobot datasets.</li>
+        <li><b>“What is LeRobot?”</b> Hugging Face’s open-source robot learning library: recording, datasets, training and running policies (ACT, Diffusion Policy, SmolVLA, π0).</li>
+        <li><b>“Why not fine-tune OpenVLA itself?”</b> You can, but it needs a 48 GB GPU and RLDS conversion. SmolVLA is lighter and plugs straight into LeRobot.</li>
+        <li><b>“ACT or SmolVLA first?”</b> ACT is smaller and faster to train for a single task; SmolVLA takes an instruction and benefits from pretraining.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="callback">
+    <div class="frame"><div class="slide">
+      <h2>The task: put the carrot in the bowl</h2>
+      <div class="st"><div class="io pin"><svg viewBox="0 0 96 72" aria-hidden="true"><path d="M4 36 C22 10 74 10 92 36 C74 62 22 62 4 36 Z" fill="#1b1d23"/><circle cx="48" cy="36" r="17" fill="#f8f6f1"/><circle cx="48" cy="36" r="10" fill="#2342c9"/><circle cx="52" cy="32" r="3.5" fill="#f8f6f1"/></svg><span>Perception</span></div><div class="a" style="left:150px;top:150px">→</div><div class="b q tallb">?</div><div class="a" style="left:906px;top:150px">→</div><div class="io arm"><svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="60" width="34" height="8" rx="2" fill="#1b1d23"/><path d="M27 60 L27 40 L58 18 L78 30" stroke="#1b1d23" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="40" r="6" fill="#2342c9"/><circle cx="58" cy="18" r="6" fill="#2342c9"/><path d="M76 30 L88 26 M76 30 L86 40" stroke="#1b1d23" stroke-width="5" stroke-linecap="round"/></svg><span>Arm motion</span></div></div>
+      </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Back to the start:</b> the same task, the same box</li>
+        <li><b>The problem</b> hasn’t changed: senses in, motion out, carrot in bowl</li>
+        <li><b>VLAs</b> are one way to fill the box, currently a popular one</li>
+        <li><b>Don’t get attached</b> to one solution; judge them by how well they solve the task: reliability, cost, data needed</li>
+        <li><b>Next:</b> other things people put in the box</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“So are VLAs overhyped?”</b> They’re the best-funded bet right now and work well for instruction-following manipulation. For walking, or a single precise factory task, other approaches still win.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <article class="unit" id="alts">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:28px">Not the only bet</h2>
+      <div class="cards2"><div class="c3 new d0"><h3>World models</h3><p>Learn to predict how the scene will change, then pick actions by imagining their outcomes before moving.</p><p class="kw">V-JEPA 2 (Meta, 2025), NVIDIA Cosmos, Genie 3</p></div><div class="c3 new d1"><h3>Video-first policies</h3><p>Generate a video of the task being done, then work out the motions that would produce it.</p><p class="kw">UniPi (2023), GR-1 / GR-2</p></div><div class="c3 new d2"><h3>Foundation models as planners</h3><p>Keep classical motion planning and skills; let an LLM or VLM decide what to do next.</p><p class="kw">SayCan, Code as Policies, VoxPoser</p></div><div class="c3 new d3"><h3>Sim-to-real reinforcement learning</h3><p>Practise millions of times in simulation, then transfer to the real robot. This is the standard approach for legged locomotion.</p><p class="kw">Legged robots, in-hand dexterity</p></div></div>
+      <p class="ex" style="margin-top:16px">VLAs map what they see and read straight to actions. The alternatives either model how the world works, or keep a human-designed structure around the learned parts.</p>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Other directions,</b> briefly</li>
+        <li><b>World models:</b> learn how the scene changes, imagine outcomes, pick the best action. V-JEPA 2 did simple pick-and-place this way</li>
+        <li><b>Video-first:</b> generate a video of the task, recover the motions</li>
+        <li><b>Planners:</b> classical pipeline, with an LLM choosing the next step</li>
+        <li><b>Sim-to-real RL:</b> still how most legged robots learn to walk</li>
+        <li><b>Overlap:</b> newer VLAs borrow from all of these (predict future frames, RL fine-tuning)</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Will world models replace VLAs?”</b> Open question. Likely merge: VLAs that predict the future, or world models used to train and test VLAs.</li>
+        <li><b>“Why do legged robots use sim-to-real?”</b> Walking is fast physics and balance, which simulation captures well; language and web knowledge add little.</li>
+      </ul>
+    </aside>
+  </article>
+
+  <p class="sec-head">Conclusion</p>
+  <article class="unit" id="conclusion">
+    <div class="frame"><div class="slide">
+      <h2>Conclusion</h2>
+      <ul class="bul">
+        <li>OpenVLA released its weights, training code and data mixture, so anyone could build on a VLA</li>
+        <li>It made VLAs cheap to adapt, with LoRA fine-tuning on one GPU and 4-bit inference on a consumer GPU</li>
+        <li>Its weak spots (speed, rounded actions, a single camera) set the agenda for OFT, π0 and what came after</li>
+      </ul>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li><b>Open:</b> weights, code, data mixture. The “Built on OpenVLA” work (ECoT, steering, attacks, RaceVLA) and OFT all start from that</li>
+        <li><b>Accessible:</b> LoRA on one GPU, 4-bit on a consumer GPU, so academic labs could use it</li>
+        <li><b>Agenda:</b> its limits became the next papers’ targets</li>
+        <li><b>End:</b> anyone interested in these topics, or anything from today, can present at a future session</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li><b>“Is OpenVLA still used?”</b> Mostly as a baseline and a starting point (OFT, MiniVLA, ECoT). Newer open models like π0 have taken over for real use.</li>
+      </ul>
+    </aside>
+  </article>
+  <p class="sec-head">References</p>
+  <article class="unit" id="refs-1">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:18px">References: OpenVLA and its parts</h2>
+      <ul class="refs"><li>Kim et al., 2024. OpenVLA: An Open-Source Vision-Language-Action Model. arXiv:2406.09246</li><li>OpenVLA code and project page: github.com/openvla/openvla, openvla.github.io</li><li>Kim, Finn, Liang, 2025. Fine-Tuning Vision-Language-Action Models: Optimizing Speed and Success (OpenVLA-OFT). arXiv:2502.19645</li><li>Brohan et al., 2023. RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control. arXiv:2307.15818</li><li>Open X-Embodiment Collaboration, 2023. Open X-Embodiment: Robotic Learning Datasets and RT-X Models. arXiv:2310.08864</li><li>Octo Model Team, 2024. Octo: An Open-Source Generalist Robot Policy. arXiv:2405.12213</li><li>Karamcheti et al., 2024. Prismatic VLMs: Investigating the Design Space of Visually-Conditioned Language Models. arXiv:2402.07865</li><li>Touvron et al., 2023. Llama 2: Open Foundation and Fine-Tuned Chat Models. arXiv:2307.09288</li><li>Zhai et al., 2023. Sigmoid Loss for Language Image Pre-Training (SigLIP). arXiv:2303.15343</li><li>Oquab et al., 2023. DINOv2: Learning Robust Visual Features without Supervision. arXiv:2304.07193</li><li>Hu et al., 2021. LoRA: Low-Rank Adaptation of Large Language Models. arXiv:2106.09685</li><li>Walke et al., 2023. BridgeData V2: A Dataset for Robot Learning at Scale. arXiv:2308.12952</li><li>Khazatsky et al., 2024. DROID: A Large-Scale In-The-Wild Robot Manipulation Dataset. arXiv:2403.12945</li><li>Liu et al., 2023. LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning. arXiv:2306.03310</li></ul>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li>Not presented; here for anyone who wants the sources</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li>None.</li>
+      </ul>
+    </aside>
+  </article>
+  <article class="unit" id="refs-2">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:18px">References: Background</h2>
+      <ul class="refs"><li>Ren et al., 2015. Faster R-CNN. arXiv:1506.01497</li><li>He et al., 2017. Mask R-CNN. arXiv:1703.06870</li><li>Xiang et al., 2017. PoseCNN. arXiv:1711.00199</li><li>Tremblay et al., 2018. Deep Object Pose Estimation (DOPE). arXiv:1809.10790</li><li>Mahler et al., 2017. Dex-Net 2.0. arXiv:1703.09312</li><li>Levine et al., 2016. Learning Hand-Eye Coordination for Robotic Grasping with Deep Learning and Large-Scale Data Collection. arXiv:1603.02199</li><li>Levine, Finn, Darrell, Abbeel, 2016. End-to-End Training of Deep Visuomotor Policies. JMLR. arXiv:1504.00702</li><li>Kalashnikov et al., 2018. QT-Opt: Scalable Deep Reinforcement Learning for Vision-Based Robotic Manipulation. arXiv:1806.10293</li><li>Zhao et al., 2023. Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware (ACT, ALOHA). arXiv:2304.13705</li><li>Chi et al., 2023. Diffusion Policy: Visuomotor Policy Learning via Action Diffusion. arXiv:2303.04137</li><li>Jang et al., 2021. BC-Z: Zero-Shot Task Generalization with Robotic Imitation Learning. arXiv:2202.02005</li><li>Shridhar et al., 2021. CLIPort: What and Where Pathways for Robotic Manipulation. arXiv:2109.12098</li><li>Brohan et al., 2022. RT-1: Robotics Transformer for Real-World Control at Scale. arXiv:2212.06817</li><li>Perez et al., 2018. FiLM: Visual Reasoning with a General Conditioning Layer. arXiv:1709.07871</li><li>Cer et al., 2018. Universal Sentence Encoder. arXiv:1803.11175</li><li>RT-2 project page (extinct-animal video): robotics-transformer2.github.io</li></ul>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li>Not presented; here for anyone who wants the sources</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li>None.</li>
+      </ul>
+    </aside>
+  </article>
+  <article class="unit" id="refs-3">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:18px">References: After OpenVLA</h2>
+      <ul class="refs"><li>Black et al., 2024. π0: A Vision-Language-Action Flow Model for General Robot Control. arXiv:2410.24164</li><li>Physical Intelligence, 2025. π0.5: a Vision-Language-Action Model with Open-World Generalization. arXiv:2504.16054</li><li>Pertsch et al., 2025. FAST: Efficient Action Tokenization for Vision-Language-Action Models. arXiv:2501.09747</li><li>Driess et al., 2025. Knowledge Insulating Vision-Language-Action Models. arXiv:2505.23705</li><li>Physical Intelligence, 2025. π*0.6: a VLA That Learns From Experience. arXiv:2511.14759</li><li>Shukor et al., 2025. SmolVLA: A Vision-Language-Action Model for Affordable and Efficient Robotics. arXiv:2506.01844</li><li>Beyer et al., 2024. PaliGemma: A versatile 3B VLM for transfer. arXiv:2407.07726</li><li>Li et al., 2023. Vision-Language Foundation Models as Effective Robot Imitators (RoboFlamingo). arXiv:2311.01378</li><li>Wen et al., 2024. TinyVLA. arXiv:2409.12514</li><li>Belkhale, Sadigh, 2024. MiniVLA. Stanford AI Lab blog, ai.stanford.edu/blog/minivla</li><li>Zawalski et al., 2024. Robotic Control via Embodied Chain-of-Thought Reasoning (ECoT). arXiv:2407.08693</li><li>Häon et al., 2025. Mechanistic interpretability for steering VLAs. CoRL 2025</li><li>Wang et al., 2024. Adversarial vulnerabilities of VLAs. vlaattacker.github.io</li><li>Serpiva et al., 2025. RaceVLA. Project page</li><li>Hugging Face LeRobot: github.com/huggingface/lerobot</li></ul>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li>Not presented; here for anyone who wants the sources</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li>None.</li>
+      </ul>
+    </aside>
+  </article>
+  <article class="unit" id="refs-4">
+    <div class="frame"><div class="slide">
+      <h2 style="margin-bottom:18px">References: Later work and alternatives</h2>
+      <ul class="refs"><li>NVIDIA, 2025. GR00T N1: An Open Foundation Model for Generalist Humanoid Robots. arXiv:2503.14734</li><li>Google DeepMind, 2025. Gemini Robotics 1.5</li><li>Figure AI, 2025. Helix</li><li>Qwen team, 2026. Qwen-VLA</li><li>Assran et al., 2025. V-JEPA 2. arXiv:2506.09985</li><li>NVIDIA, 2025. Cosmos World Foundation Model Platform. arXiv:2501.03575</li><li>Google DeepMind, 2025. Genie 3</li><li>Du et al., 2023. Learning Universal Policies via Text-Guided Video Generation (UniPi). arXiv:2302.00111</li><li>Wu et al., 2023. GR-1. arXiv:2312.13139</li><li>Cheang et al., 2024. GR-2. arXiv:2410.06158</li><li>Ahn et al., 2022. Do As I Can, Not As I Say (SayCan). arXiv:2204.01691</li><li>Liang et al., 2022. Code as Policies. arXiv:2209.07753</li><li>Huang et al., 2023. VoxPoser. arXiv:2307.05973</li></ul>
+    </div></div>
+    <aside class="notes">
+      <h4>Say</h4>
+      <ul>
+        <li>Not presented; here for anyone who wants the sources</li>
+      </ul>
+      <h4>Questions to prep</h4>
+      <ul>
+        <li>None.</li>
+      </ul>
+    </aside>
+  </article>
+
+
+
+</main>
+
+<script>
+{
+  const body = document.body, bar = document.querySelector('.bar'), stage = document.getElementById('units');
+  const units = () => [...document.querySelectorAll('.unit')];
+  const bSlides = document.getElementById('bSlides'), bNotes = document.getElementById('bNotes');
+
+  // Number each notes card with its slide title
+  units().forEach((u, k) => {
+    const t = u.querySelector('.slide h2'), n = u.querySelector('.notes');
+    if (!n || n.querySelector('.nt')) return;
+    const h = document.createElement('h3');
+    h.className = 'nt';
+    const s = document.createElement('span');
+    s.textContent = 'Slide ' + (k + 1);
+    h.append(s, document.createTextNode(t ? t.textContent : ''));
+    n.prepend(h);
+  });
+
+  // Bar height for layout, slide scale per frame
+  const barRO = new ResizeObserver(() => document.documentElement.style.setProperty('--barh', bar.offsetHeight + 'px'));
+  barRO.observe(bar);
+  const fit = f => f.firstElementChild.style.setProperty('--k', f.clientWidth / 1280);
+  const frameRO = new ResizeObserver(es => es.forEach(e => fit(e.target)));
+  document.querySelectorAll('.frame').forEach(f => frameRO.observe(f));
+
+  // Table of contents, built from the slides and their section heads
+  const toc = document.getElementById('toc'), bToc = document.getElementById('bToc');
+  const buildToc = () => {
+    toc.textContent = '';
+    let k = 0;
+    for (const el of document.getElementById('units').children) {
+      if (el.classList.contains('sec-head')) {
+        const h = document.createElement('p'); h.className = 'tsec'; h.textContent = el.textContent; toc.append(h);
+      } else if (el.classList.contains('unit')) {
+        const a = document.createElement('a'); a.href = '#' + el.id; a.dataset.k = k;
+        const n = document.createElement('b'); n.textContent = ++k;
+        const t = el.querySelector('.slide h2');
+        a.append(n, document.createTextNode(t ? t.textContent : el.id));
+        toc.append(a);
+      }
+    }
+  };
+  const setToc = open => { toc.hidden = !open; bToc.setAttribute('aria-expanded', open); if (open) { markToc(); const c = toc.querySelector('[aria-current=true]'); if (c) c.focus(); } };
+  const markToc = () => toc.querySelectorAll('a').forEach(a => a.setAttribute('aria-current', +a.dataset.k === i));
+  buildToc();
+  bToc.addEventListener('click', e => { e.stopPropagation(); setToc(toc.hidden); });
+  toc.addEventListener('click', e => {
+    const a = e.target.closest('a'); if (!a) return;
+    e.preventDefault();
+    show(+a.dataset.k);
+    if (body.classList.contains('notesview')) units()[i].querySelector('.notes').scrollIntoView({ block: 'start' });
+    setToc(false);
+  });
+  document.addEventListener('click', e => { if (!toc.hidden && !e.target.closest('#toc')) setToc(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !toc.hidden) { setToc(false); bToc.focus(); } });
+
+  let i = 0;
+  const show = n => {
+    const u = units();
+    i = Math.max(0, Math.min(u.length - 1, n));
+    u.forEach((el, k) => el.classList.toggle('cur', k === i));
+    document.getElementById('pos').textContent = (i + 1) + ' / ' + u.length;
+    if (location.hash !== '#' + u[i].id) history.replaceState(null, '', '#' + u[i].id);
+    markToc();
+    u.forEach((el, k) => el.querySelectorAll('video').forEach(v => {
+      if (k === i && !body.classList.contains('notesview')) { v.currentTime = 0; const pr = v.play(); if (pr) pr.catch(() => {}); }
+      else v.pause();
+    }));
+  };
+  const mode = notes => {
+    body.classList.toggle('notesview', notes);
+    bSlides.setAttribute('aria-pressed', !notes);
+    bNotes.setAttribute('aria-pressed', notes);
+    try { localStorage.setItem('vla-view', notes ? 'notes' : 'slides'); } catch (e) {}
+    show(i);
+    if (notes) units()[i].querySelector('.notes').scrollIntoView({ block: 'start' });
+  };
+
+  bSlides.addEventListener('click', () => mode(false));
+  bNotes.addEventListener('click', () => mode(true));
+  document.getElementById('bPrev').addEventListener('click', () => show(i - 1));
+  document.getElementById('bNext').addEventListener('click', () => show(i + 1));
+  document.getElementById('bFull').addEventListener('click', () => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
+    } catch (e) {}
+  });
+
+  document.addEventListener('keydown', e => {
+    if (body.classList.contains('notesview') || !toc.hidden || e.target.closest('input,textarea')) return;
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    if (e.key === 'f' || e.key === 'F') document.getElementById('bFull').click();
+  });
+
+  // Swipe between slides on touch screens
+  let x0 = null;
+  stage.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  stage.addEventListener('touchend', e => {
+    if (x0 === null || body.classList.contains('notesview')) return;
+    const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1));
+  });
+
+  const fromHash = () => { const k = units().findIndex(u => '#' + u.id === location.hash); if (k >= 0) i = k; };
+  window.addEventListener('hashchange', () => { fromHash(); show(i); });
+  fromHash();
+  let saved = null; try { saved = localStorage.getItem('vla-view'); } catch (e) {}
+  mode(saved === 'notes');
+}
+
+/* one-step loop animation: stepped */
+(function(){
+  const art=document.getElementById('ov-loop'); if(!art) return;
+  const q=sel=>art.querySelectorAll(sel), g=id=>art.querySelector('#'+id);
+  const CH='右边奇怪红茶店';
+  const CAP=['Camera image and instruction','Encode: 256 image tokens, 22 text tokens','Line them up: Llama’s input, 279 tokens',
+    'Pass 1 reads all 279 tokens, writes 右','Pass 2 reads 右, writes 边','Pass 3 writes 奇','Pass 4 writes 怪','Pass 5 writes 红','Pass 6 writes 茶','Pass 7 writes 店',
+    'Decode: 7 tokens → 7 numbers','Add the step to where the gripper is now','Inverse kinematics: find the joint angles','Motors move the arm','New photo: start again'];
+  const N=CAP.length; let t=0;
+  function set(id,on){const e=g(id); if(e) e.classList.toggle('lp-off',!on);}
+  function frame(step){
+    const pass=step>=3&&step<=9?step-2:(step>9?7:0);
+    set('lp-enc',step>=1); set('lp-ctx',step>=2);
+    q('.lp-e1').forEach(e=>e.classList.toggle('lp-off',step<2));
+    g('lp-up').classList.toggle('lp-off',step<3||step>9);
+    q('.lp-e2').forEach(e=>e.classList.toggle('lp-off',pass===0));
+    g('lp-llama').classList.toggle('on',step>=3&&step<=9);
+    q('.lp-dot').forEach((d,i)=>d.classList.toggle('on',i<pass));
+    g('lp-pass').textContent=pass?('pass '+pass+' of 7'):'';
+    g('lp-sub').textContent=pass===1&&step<=9?'reads all 279 tokens':(pass>1&&step<=9?'reads the token it just wrote':'');
+    q('.lp-ch').forEach((c,i)=>c.textContent=i<pass?CH[i]:'');
+    q('.lp-cx').forEach((c,i)=>{c.setAttribute('opacity',(i<pass-1||(step>9&&i<7))?1:0); c.querySelector('text').textContent=CH[i];});
+    g('lp-cap').textContent=step>=4&&step<=9?'each new token is added to the input for the next pass':'';
+    set('lp-dec',step>=10); set('lp-tp',step>=11); set('lp-ik',step>=12); set('lp-mo',step>=13); set('lp-armg',step>=13);
+    ['lp-a1','lp-a2','lp-a3','lp-a4'].forEach((id,i)=>g(id).classList.toggle('lp-off',step<11+i-(i===3?1:0)));
+    g('lp-arm').style.transform=step===13?'rotate(-12deg)':'rotate(0deg)';
+    g('lp-fore').style.transform=step===13?'rotate(18deg)':'rotate(0deg)';
+    g('lp-flash').setAttribute('opacity',step===14?.85:0);
+    g('lp-step').textContent=(step+1)+' / '+N+' · '+CAP[step];
+    g('lp-prev').disabled=step===0;
+  }
+  function go(d){t=(t+d+N)%N; frame(t);}
+  ['click','touchstart','touchend','pointerdown'].forEach(ev=>{
+    g('lp-ctl').addEventListener(ev,e=>e.stopPropagation(),{passive:true});
+  });
+  g('lp-next').addEventListener('click',()=>go(1));
+  g('lp-prev').addEventListener('click',()=>{if(t>0)go(-1);});
+  let wasCur=false;
+  setInterval(()=>{const c=art.classList.contains('cur'); if(c&&!wasCur){t=0;frame(0);} wasCur=c;},300);
+  frame(0);
+})();
+
+/* cycle example instructions on language slides */
+(function(){
+  const L=['“Put the carrot in the bowl”','“Open the drawer”','“Wipe the table”','“Stack the cups”','“Hand me the sponge”'];
+  let i=0;
+  setInterval(()=>{
+    document.querySelectorAll('.unit.cur .cyc').forEach(el=>{
+      el.classList.add('fade');
+      setTimeout(()=>{i=(i+1)%L.length; el.textContent=L[i]; el.classList.remove('fade');},300);
+    });
+  },1800);
+})();
+</script>
+</body>
+</html>
