@@ -21,6 +21,28 @@ import HeaderLink from './HeaderLink.astro';
           <HeaderLink href="/toys">Toys</HeaderLink>
         </div>
       </div>
+      <button
+        id="bg-toggle"
+        class="bg-toggle"
+        aria-pressed="false"
+        aria-label="Toggle background animation"
+        title="Toggle background animation"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        >
+          <path d="M2 8c3-3 6-3 9 0s6 3 9 0"></path>
+          <path d="M2 13c3-3 6-3 9 0s6 3 9 0"></path>
+          <path d="M2 18c3-3 6-3 9 0s6 3 9 0"></path>
+        </svg>
+      </button>
       <a
         href="https://github.com/Kaapeine"
         target="_blank"
@@ -45,6 +67,12 @@ import HeaderLink from './HeaderLink.astro';
 </header>
 
 <script>
+  declare global {
+    interface Window {
+      __bg?: { on: boolean; set(on: boolean): void };
+    }
+  }
+
   const sections: Record<string, string> = {
     writing: 'Writing',
     projects: 'Projects',
@@ -80,6 +108,16 @@ import HeaderLink from './HeaderLink.astro';
     controller?.abort();
     controller = new AbortController();
     const { signal } = controller;
+
+    const bgBtn = document.getElementById('bg-toggle') as HTMLButtonElement | null;
+    if (bgBtn && window.__bg) {
+      bgBtn.setAttribute('aria-pressed', String(window.__bg.on));
+      bgBtn.addEventListener('click', () => {
+        const on = !window.__bg!.on;
+        window.__bg!.set(on);
+        bgBtn.setAttribute('aria-pressed', String(on));
+      }, { signal });
+    }
 
     const btn = document.getElementById('more-btn') as HTMLButtonElement;
     const dropdown = document.getElementById('more-dropdown') as HTMLDivElement;
@@ -171,6 +209,23 @@ import HeaderLink from './HeaderLink.astro';
   .github-link:hover {
     color: var(--accent);
     text-decoration: none;
+  }
+
+  .bg-toggle {
+    display: flex;
+    align-items: center;
+    background: none;
+    border: none;
+    padding: 0.5em;
+    color: rgba(255, 255, 255, 0.45);
+    cursor: pointer;
+    transition: color 0.2s ease;
+  }
+  .bg-toggle[aria-pressed='true'] {
+    color: #fff;
+  }
+  .bg-toggle:hover {
+    color: var(--accent);
   }
 
   .more-menu {

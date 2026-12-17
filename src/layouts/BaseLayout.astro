@@ -96,19 +96,69 @@ const { title, description } = Astro.props;
   //   });
   // }
 
-  if (!window.__sketchRunning) {
-    window.__sketchRunning = true;
+  // Background particle sketch. Off by default; toggled by #bg-toggle in the
+  // header and remembered per browser. p5 is only fetched the first time it's
+  // turned on. #hero is transition:persist, so the canvas and this state
+  // survive soft navigations.
+  if (!window.__bg) {
+    const STORAGE_KEY = 'bg-visuals';
+    let instance = null;
+    let loading = false;
 
-    const _p5Script = document.createElement('script');
-    _p5Script.src =
-      'https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js';
-    _p5Script.onload = function () {
-      runSketch();
+    function readPref() {
+      try {
+        return localStorage.getItem(STORAGE_KEY) === 'on';
+      } catch {
+        return false;
+      }
+    }
+
+    function writePref(on) {
+      try {
+        localStorage.setItem(STORAGE_KEY, on ? 'on' : 'off');
+      } catch {}
+    }
+
+    function start() {
+      if (instance) {
+        instance.loop();
+        instance.canvas.style.display = '';
+        return;
+      }
+      if (window.p5) {
+        instance = runSketch();
+        return;
+      }
+      if (loading) return;
+      loading = true;
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js';
+      s.onload = () => {
+        loading = false;
+        if (window.__bg.on) instance = runSketch();
+      };
+      document.head.appendChild(s);
+    }
+
+    function stop() {
+      if (!instance) return;
+      instance.noLoop();
+      instance.canvas.style.display = 'none';
+    }
+
+    window.__bg = {
+      on: readPref(),
+      set(on) {
+        this.on = on;
+        writePref(on);
+        on ? start() : stop();
+      },
     };
-    document.head.appendChild(_p5Script);
+
+    if (window.__bg.on) start();
 
     function runSketch() {
-      new p5(function (p) {
+      return new p5(function (p) {
         const COUNT = 300;
         const NOISE_SCALE = 0.003;
         let particles = [];
