@@ -48,6 +48,43 @@ const { title, description } = Astro.props;
   </body>
 </html>
 
+<script>
+  // Lives in BaseLayout (loaded on every page), not BlogPost: a layout-specific
+  // script is only fetched *during* the soft navigation into its first page,
+  // after astro:after-swap has already fired, so its listener would miss that
+  // swap and the video would stay blank until a refresh.
+
+  // ClientRouter navigation parses the next page with DOMParser and moves its
+  // <body> into the live document. <video> elements created in that inert
+  // document don't reliably start loading/autoplaying once adopted. Kick the
+  // media load explicitly after every soft swap (astro:after-swap doesn't fire
+  // on a full page load, where the browser already handles this).
+  document.addEventListener('astro:after-swap', () => {
+    document.querySelectorAll<HTMLVideoElement>('.prose video').forEach((video) => {
+      video.load();
+      if (video.autoplay) video.play().catch(() => {});
+    });
+  });
+
+  // Separately, retry in place if a video does fire a load/decode error.
+  document.addEventListener('astro:page-load', () => {
+    document
+      .querySelectorAll<HTMLVideoElement>('.prose video:not([data-retry-wired])')
+      .forEach((video) => {
+        video.dataset.retryWired = 'true';
+        let attempts = 0;
+        video.addEventListener('error', () => {
+          if (attempts >= 3) return;
+          attempts++;
+          setTimeout(() => {
+            video.load();
+            if (video.autoplay) video.play().catch(() => {});
+          }, 500 * attempts);
+        });
+      });
+  });
+</script>
+
 <script is:inline>
   // if (!window.__ytCloseWired) {
   //   window.__ytCloseWired = true;

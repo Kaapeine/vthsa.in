@@ -8,7 +8,8 @@ const { slug } = Astro.params;
 const posts = await getCollection('blog');
 const post = posts.find((p) => p.id === slug);
 
-if (!post || post.data.draft) {
+// Drafts render in dev for previewing; hidden in production.
+if (!post || (post.data.draft && !import.meta.env.DEV)) {
   return Astro.redirect('/writing');
 }
 
