@@ -305,8 +305,34 @@ const { title, description } = Astro.props;
 
   .container {
     padding: 1rem clamp(1rem, 6vw, 5rem);
-    width: 100%;
+    /* Inset 4px from each side so the scrollbar sits off the card's border
+       (works in every browser, unlike spacing tricks on the scrollbar itself).
+       Parent centers it, so the content stays centered. */
+    width: calc(100% - 8px);
     overflow-y: auto;
+    /* Firefox: thin accent thumb, no visible track. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) transparent;
+  }
+
+  /* Chrome/Safari/Edge: the ::-webkit-scrollbar rules give a narrower,
+     rounded thumb. Chrome ignores them whenever scrollbar-width/color are
+     set, so reset those here (Firefox doesn't match this @supports). */
+  @supports selector(::-webkit-scrollbar) {
+    .container {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    .container::-webkit-scrollbar {
+      width: 6px;
+    }
+    .container::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .container::-webkit-scrollbar-thumb {
+      background: var(--accent);
+      border-radius: 3px;
+    }
   }
 
   #yt-player {
