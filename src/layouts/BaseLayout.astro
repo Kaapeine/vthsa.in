@@ -159,9 +159,84 @@ const { title, description } = Astro.props;
 
     function runSketch() {
       return new p5(function (p) {
-        const COUNT = 300;
+        const COUNT = 500;
         const NOISE_SCALE = 0.003;
+        // Finite-difference step (in noise space) for the curl below.
+        const EPS = 0.01;
+        // Weight of the curl-noise eddies relative to the vortices. Below 1 so
+        // the background swirl doesn't pull particles off the big orbits.
+        const NOISE_WEIGHT = 0.5;
+        const VORTEX_COUNT = 5;
         let particles = [];
+        let vortices = [];
+
+        // Flow direction at (x, y) = curl noise + a few drifting vortices.
+        //
+        // Curl noise: treat Perlin noise ψ as a stream function and move along
+        // (∂ψ/∂y, −∂ψ/∂x). That field is divergence-free, so particles follow
+        // the contour lines of ψ and circle its peaks and valleys — small
+        // eddies everywhere, instead of the old angle-from-noise field, which
+        // mostly streams in one direction.
+        //
+        // Vortices: Lamb–Oseen profile, speed ∝ (1 − e^(−d²/R²))·R/d. Rotates
+        // like a solid disc inside R, decays as 1/d outside, peaks at ~0.64
+        // near d ≈ 1.1R. These make the larger, clearly visible whirlpools.
+        function flow(x, y) {
+          const nx = x * NOISE_SCALE;
+          const ny = y * NOISE_SCALE;
+          const t = p.frameCount * 0.004;
+          const dPsiDy =
+            (p.noise(nx, ny + EPS, t) - p.noise(nx, ny - EPS, t)) / (2 * EPS);
+          const dPsiDx =
+            (p.noise(nx + EPS, ny, t) - p.noise(nx - EPS, ny, t)) / (2 * EPS);
+          let vx = dPsiDy * NOISE_WEIGHT;
+          let vy = -dPsiDx * NOISE_WEIGHT;
+
+          for (const v of vortices) {
+            const dx = x - v.x;
+            const dy = y - v.y;
+            const d2 = dx * dx + dy * dy + 1;
+            // Tangential unit vector is (−dy, dx)/d; fold the 1/d of the
+            // profile in too, giving a factor of R/d² on (−dy, dx).
+            const k =
+              (v.strength() * (1 - Math.exp(-d2 / (v.r * v.r))) * v.r) / d2;
+            vx += -dy * k;
+            vy += dx * k;
+          }
+          return Math.atan2(vy, vx);
+        }
+
+        class Vortex {
+          constructor() {
+            this.respawn(p.random(1));
+          }
+
+          respawn(phase = 0) {
+            this.x = p.random(p.width);
+            this.y = p.random(p.height);
+            this.vx = p.random(-0.3, 0.3);
+            this.vy = p.random(-0.3, 0.3);
+            this.r = p.random(50, 110);
+            this.spin = p.random([-1, 1]) * p.random(1.5, 3);
+            this.maxLife = p.random(900, 1800);
+            // Start partway through life so vortices don't all fade together.
+            this.life = this.maxLife * (1 - phase);
+          }
+
+          // Fade in and out over its life so eddies appear and dissolve
+          // instead of popping.
+          strength() {
+            return this.spin * Math.sin((this.life / this.maxLife) * Math.PI);
+          }
+
+          update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            if (this.x < 0 || this.x > p.width) this.vx *= -1;
+            if (this.y < 0 || this.y > p.height) this.vy *= -1;
+            if (--this.life <= 0) this.respawn();
+          }
+        }
 
         class Particle {
           constructor() {
@@ -175,21 +250,16 @@ const { title, description } = Astro.props;
             this.py = this.y;
             this.speed = p.random(1, 2.5);
             this.hue = p.random(220, 240);
-            this.life = p.random(120, 320);
+            // Long enough to finish a full orbit (~500px around a vortex at
+            // 1–2.5px/frame), so eddies show as rings instead of short arcs.
+            this.life = p.random(400, 800);
             this.maxLife = this.life;
           }
 
           update() {
             this.px = this.x;
             this.py = this.y;
-            const angle =
-              p.noise(
-                this.x * NOISE_SCALE,
-                this.y * NOISE_SCALE,
-                p.frameCount * 0.004,
-              ) *
-              p.TWO_PI *
-              2;
+            const angle = flow(this.x, this.y);
             this.x += p.cos(angle) * this.speed;
             this.y += p.sin(angle) * this.speed;
             this.life--;
@@ -219,6 +289,7 @@ const { title, description } = Astro.props;
           cnv.parent('hero');
           p.colorMode(p.HSB, 360, 100, 100, 100);
           p.background(0, 0, 6);
+          for (let i = 0; i < VORTEX_COUNT; i++) vortices.push(new Vortex());
           for (let i = 0; i < COUNT; i++) particles.push(new Particle());
 
           new ResizeObserver(([entry]) => {
@@ -229,6 +300,7 @@ const { title, description } = Astro.props;
 
         p.draw = function () {
           p.background(0, 0, 6, 2);
+          for (const v of vortices) v.update();
           for (const pt of particles) {
             pt.update();
             pt.draw();
