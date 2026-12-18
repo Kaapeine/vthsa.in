@@ -1,10 +1,5 @@
 ---
 links:
-  - title: Internet Friends
-    url: 'https://xkcd.com/3338/'
-    description: A small hope for the internet
-    tags: []
-    date: '2026-12-17'
   - title: The lost joy of music piracy
     url: >-
       https://www.pigeonsandplanes.com/read/music-piracy-what-cd-oink-nine-inch-nails-streaming
