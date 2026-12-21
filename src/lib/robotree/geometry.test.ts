@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { GOAL, TECHS } from './data';
-import { arrange, CARD_W, cardHeight, isTechnique, linkPaths } from './geometry';
-import { layout, reach } from './layout';
+import { arrange, CARD_H, CARD_W, isTechnique, linkPaths } from './geometry';
+import { history as historyOf, layout, sources } from './layout';
 
 const tree = layout(TECHS);
 const byId = new Map(TECHS.map((t) => [t.id, t]));
-const history = (id: string) => reach(id, (i) => byId.get(i)!.needs).add(id);
+const history = (id: string) => historyOf(id, byId);
 
 function expectNoOverlap(visible: Set<string>) {
   const { x, y, width, height } = arrange(tree, visible);
@@ -13,14 +13,14 @@ function expectNoOverlap(visible: Set<string>) {
   expect(y.size).toBe(visible.size);
   const shown = tree.placed.filter((p) => visible.has(p.tech.id));
   for (const a of shown) {
-    expect(y.get(a.tech.id)! + cardHeight(a.tech)).toBeLessThanOrEqual(height);
+    expect(y.get(a.tech.id)! + CARD_H).toBeLessThanOrEqual(height);
     expect(x.get(a.tech.id)!).toBeGreaterThan(0);
     expect(x.get(a.tech.id)! + CARD_W).toBeLessThanOrEqual(width);
     for (const b of shown) {
       if (a.col < b.col) expect(x.get(a.tech.id)!).toBeLessThan(x.get(b.tech.id)!);
       if (a !== b && a.col === b.col) {
         const [upper, lower] = y.get(a.tech.id)! < y.get(b.tech.id)! ? [a, b] : [b, a];
-        expect(y.get(upper.tech.id)! + cardHeight(upper.tech)).toBeLessThanOrEqual(
+        expect(y.get(upper.tech.id)! + CARD_H).toBeLessThanOrEqual(
           y.get(lower.tech.id)!,
         );
       }
@@ -51,7 +51,7 @@ describe('arrange', () => {
 
   it('draws every link between shown techs, each differently', () => {
     const view = arrange(tree, new Set(TECHS.filter((t) => !isTechnique(t)).map((t) => t.id)));
-    const links = TECHS.flatMap((t) => t.needs.map((from) => ({ from, to: t.id })));
+    const links = TECHS.flatMap((t) => sources(t).map((from) => ({ from, to: t.id })));
     const paths = linkPaths(links, view);
     links.forEach((l, i) => expect(paths[i] !== null).toBe(view.x.has(l.from) && view.x.has(l.to)));
     const drawn = paths.filter((d) => d !== null);

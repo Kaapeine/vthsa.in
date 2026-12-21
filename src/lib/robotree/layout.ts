@@ -1,4 +1,4 @@
-import { LANES, type Tech } from './data';
+import { GOAL, LANES, type Tech } from './data';
 
 export interface Placed {
   tech: Tech;
@@ -17,6 +17,21 @@ export function reach(id: string, next: (id: string) => string[]): Set<string> {
     stack.push(...next(current));
   }
   return seen;
+}
+
+/** Everything with an arrow into this tech. */
+export const sources = (t: Tech) => [...(t.after ?? []), ...t.needs];
+
+/**
+ * `id` and everything it really uses. What came before it is included too, but
+ * not the techniques behind that, because it may have worked differently. The
+ * goal gets everything.
+ */
+export function history(id: string, byId: Map<string, Tech>): Set<string> {
+  if (id === GOAL) return reach(id, (i) => sources(byId.get(i)!)).add(id);
+  const used = reach(id, (i) => byId.get(i)!.needs).add(id);
+  for (const earlier of reach(id, (i) => byId.get(i)!.after ?? [])) used.add(earlier);
+  return used;
 }
 
 /** The timeline runs in decades from here; anything older shares one column. */
@@ -60,13 +75,13 @@ export function layout(techs: Tech[]) {
     };
   }
   const needsOf = (t: Tech) =>
-    t.needs.map((id) => {
+    sources(t).map((id) => {
       const need = byId.get(id);
       if (!need) throw new Error(`Unknown tech "${id}"`);
       return need;
     });
   const before = chain(needsOf);
-  const after = chain((t) => techs.filter((o) => o.needs.includes(t.id)));
+  const after = chain((t) => techs.filter((o) => sources(o).includes(t.id)));
 
   const widthOf = (era: number) =>
     Math.max(0, ...techs.filter((t) => eraOf(t) === era).map((t) => before(t) + 1));
@@ -114,7 +129,7 @@ export function layout(techs: Tech[]) {
     const taken = new Set<string>();
     for (const tech of members) {
       const col = cols.get(tech.id)!;
-      const parents = tech.needs.flatMap((id) => {
+      const parents = sources(tech).flatMap((id) => {
         const p = placed.get(id);
         return p && p.tech.lane === name ? [p.row] : [];
       });

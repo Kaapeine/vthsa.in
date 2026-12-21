@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GOAL, TECHS } from './data';
-import { layout, reach } from './layout';
+import { history, layout, reach, sources } from './layout';
 
-const needs = (id: string) => TECHS.find((t) => t.id === id)!.needs;
+const byId = new Map(TECHS.map((t) => [t.id, t]));
+const into = (id: string) => sources(byId.get(id)!);
 
 describe('robotics tech tree', () => {
   it('has unique ids', () => {
@@ -15,7 +16,7 @@ describe('robotics tech tree', () => {
     const at = new Map(placed.map((p) => [p.tech.id, p]));
     expect(new Set(placed.map((p) => `${p.col},${p.row}`)).size).toBe(TECHS.length);
     for (const p of placed) {
-      for (const id of p.tech.needs) expect(at.get(id)!.col).toBeLessThan(p.col);
+      for (const id of sources(p.tech)) expect(at.get(id)!.col).toBeLessThan(p.col);
     }
   });
 
@@ -28,8 +29,9 @@ describe('robotics tech tree', () => {
     }
   });
 
-  it('only contains techs that lead to the goal', () => {
-    const used = reach(GOAL, needs);
+  it('only contains techs that lead to the goal or to a robot', () => {
+    const ends = [GOAL, ...TECHS.filter((t) => t.status === 'robot').map((t) => t.id)];
+    const used = new Set(ends.flatMap((id) => [...reach(id, into)]));
     expect(TECHS.filter((t) => t.id !== GOAL && t.status !== 'robot' && !used.has(t.id)).map((t) => t.id)).toEqual([]);
   });
 
@@ -67,9 +69,19 @@ describe('robotics tech tree', () => {
   it('never needs something from a later year', () => {
     const year = new Map(TECHS.map((t) => [t.id, t.year ?? Infinity]));
     const early = TECHS.flatMap((t) =>
-      t.needs.filter((id) => year.get(id)! > year.get(t.id)!).map((id) => `${t.id} needs ${id}`),
+      sources(t).filter((id) => year.get(id)! > year.get(t.id)!).map((id) => `${t.id} needs ${id}`),
     );
     expect(early).toEqual([]);
+  });
+
+  it('gives a robot only what it used, not the methods of what came before', () => {
+    const has = (robot: string, tech: string) => history(robot, byId).has(tech);
+    expect(has('legged', 'bigdog')).toBe(true);
+    expect(has('legged', 'hydraulics')).toBe(false);
+    expect(has('bigdog', 'zmp')).toBe(false);
+    expect(has('car', 'slam')).toBe(false);
+    expect(has('picker', 'cnn')).toBe(false);
+    expect(history(GOAL, byId).has('playback')).toBe(true);
   });
 
   it('rejects cycles', () => {

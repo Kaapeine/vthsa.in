@@ -19,7 +19,7 @@ export type Lane = (typeof LANES)[number];
 
 export interface TechImage {
   src: string;
-  /** Cropped for the card in the tree. Robots only. */
+  /** Cropped for the card in the tree. Robots and capabilities only. */
   thumb?: string;
   width: number;
   height: number;
@@ -42,8 +42,10 @@ export interface Tech {
   track?: string;
   /** Year of an early landmark result, not of widespread use. */
   year?: number;
-  /** Ids of the techs this one directly builds on. */
+  /** Ids of the techs this one really uses. */
   needs: string[];
+  /** Ids of what came before it on its ladder or in its family, whether or not it uses the same techniques. */
+  after?: string[];
   /**
    * capability: a milestone on one of the LADDERS.
    * robot: a real robot, unlocked along the way.
@@ -72,7 +74,8 @@ interface Ladder {
 }
 
 // What the robot must be able to do, as milestones reached over time. Each
-// milestone also needs the one before it. The last one on each ladder feeds the goal.
+// milestone comes after the one before it, but may be reached by a different
+// method. The last one on each ladder feeds the goal.
 const LADDERS: Ladder[] = [
   {
     id: 'touch',
@@ -80,7 +83,7 @@ const LADDERS: Ladder[] = [
     question: 'How do I sense touch?',
     about: 'Feeling contact, force and slip, so it knows what its hands and body are pressing against.',
     milestones: [
-      { name: 'Feels contact force', year: 1985, needs: ['force'] },
+      { name: 'Feels contact force', year: 1985, needs: ['force'], image: { src: '/robotree/touch-1.jpg', thumb: '/robotree/thumbs/touch-1.webp', width: 960, height: 480, alt: 'NASA\'s Curiosity rover on Mars, pressing its drill against the ground at the end of its arm.', caption: 'Curiosity pressing its drill against Mars in 2017, measuring the push with a force sensor in its arm.', credit: 'NASA/JPL-Caltech', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:PIA22063-MarsCuriosityRover-DrillingTests-20171017.jpg' } },
       { name: 'Feels shape and slip', year: 2009, needs: ['tactile'] },
       { name: 'Touch as good as a hand', needs: ['hands'] },
     ],
@@ -91,8 +94,16 @@ const LADDERS: Ladder[] = [
     question: 'How do I move strongly but safely?',
     about: 'Enough force to do useful work, without hurting anyone or breaking itself on impact.',
     milestones: [
-      { name: 'Lifts heavy loads accurately', year: 1961, needs: ['feedback'] },
-      { name: 'Gives way on contact', year: 1995, needs: ['compliant', 'force'] },
+      { name: 'Lifts heavy loads accurately', year: 1961, needs: ['hydraulics'],
+        about: 'A robot moves something heavy to an exact place on its own. The date is when Unimate started work; machines with a person at the controls lifted far more, long before.',
+        story: [
+          'Strength came first. In the 1800s, steam and hydraulic machines already lifted loads that no team of people could, but someone had to watch and steer.',
+          'Accuracy came from feedback. In the 1860s the steamship Great Eastern got a steering engine that compared the angle of the rudder with the angle asked for, and kept pushing until they matched. Machines that correct themselves like this are called servos.',
+          'Unimate put the two together with a memory. Oil under pressure moved the arm, sensors measured each joint, and the arm corrected itself until it reached the stored position. At General Motors it took hot castings out of a die-casting machine, a dangerous job for people.',
+        ],
+        stillHard: 'Being strong and light at once. Factory arms usually weigh many times more than they can lift, which is one reason they are bolted to the floor.',
+        image: { src: '/robotree/actuation-1.jpg', thumb: '/robotree/thumbs/actuation-1.webp', width: 400, height: 400, alt: 'An orange robot arm reaching into a glowing die-casting machine.', caption: 'A modern arm unloading a die-casting machine, the same kind of job Unimate started with.', credit: 'KUKA Roboter GmbH, Bachmann', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:Automation_of_foundry_with_robot.jpg' } },
+      { name: 'Gives way on contact', year: 1995, needs: ['compliant', 'force'], image: { src: '/robotree/actuation-2.jpg', thumb: '/robotree/thumbs/actuation-2.webp', width: 948, height: 762, alt: 'Baxter, a red two-armed robot with a screen for a face.', caption: 'Baxter, whose joints have springs in them.', credit: 'Salammbo31', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Baxter_1.jpg' } },
       { name: 'Works safely beside people', needs: [] },
     ],
   },
@@ -102,10 +113,10 @@ const LADDERS: Ladder[] = [
     question: 'How do I move without getting stuck?',
     about: 'Getting through the world on legs, wheels or anything else, without falling over or getting trapped.',
     milestones: [
-      { name: 'Walks on flat ground', year: 2000, needs: ['motors', 'optimal', 'dynamics'] },
-      { name: 'Handles rough terrain', year: 2005, needs: ['wbc'] },
-      { name: 'Learns to walk in simulation', year: 2019, needs: ['deeprl', 'simtoreal'] },
-      { name: 'Goes anywhere a person can', needs: [] },
+      { name: 'Walks on flat ground', year: 2000, needs: ['motors', 'zmp'], image: { src: '/robotree/locomotion-1.jpg', thumb: '/robotree/thumbs/locomotion-1.webp', width: 960, height: 1845, alt: 'P2, a tall white Honda humanoid with a dark visor.', caption: 'Honda\'s P2 from 1996, an ancestor of ASIMO.', credit: 'Morio', license: 'CC BY-SA 3.0', source: 'https://commons.wikimedia.org/wiki/File:Honda_P2_front_Honda_Collection_Hall.jpg' } },
+      { name: 'Handles rough terrain', year: 2005, needs: ['footplacement', 'force'], image: { src: '/robotree/locomotion-2.jpg', thumb: '/robotree/thumbs/locomotion-2.webp', width: 462, height: 553, alt: 'BigDog, a four-legged robot carrying backpacks across grass.', caption: 'BigDog carrying packs.', credit: 'DARPA', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:Bio-inspired_Big_Dog_quadruped_robot_is_being_developed_as_a_mule_that_can_traverse_difficult_terrain.tiff' } },
+      { name: 'Learns to walk in simulation', year: 2019, needs: ['deeprl', 'simtoreal'], image: { src: '/robotree/locomotion-3.jpg', thumb: '/robotree/thumbs/locomotion-3.webp', width: 960, height: 640, alt: 'ANYmal, a red four-legged robot walking through an electrical substation.', caption: 'ANYmal D, from the family of robots used in the 2019 work.', credit: 'Cvoellmy', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Anymal-robot-inspection-power-grid.jpg' } },
+      { name: 'Goes anywhere a person can', needs: ['wbc'] },
     ],
   },
   {
@@ -114,8 +125,8 @@ const LADDERS: Ladder[] = [
     question: 'How hard should I push or hold?',
     about: 'Grasping, moving and using objects with the right force, from an egg to a heavy door.',
     milestones: [
-      { name: 'Repeats fixed motions', year: 1961, needs: ['feedback', 'dynamics'] },
-      { name: 'Picks objects by sight', year: 2015, needs: ['detect', 'sampling', 'hands'] },
+      { name: 'Repeats fixed motions', year: 1961, needs: ['playback'], image: { src: '/robotree/manipulation-1.jpg', thumb: '/robotree/thumbs/manipulation-1.webp', width: 960, height: 720, alt: 'A yellow six-axis FANUC robot arm welding in a factory.', caption: 'A FANUC welding arm.', credit: 'Phasmatisnox', license: 'CC BY 3.0', source: 'https://commons.wikimedia.org/wiki/File:FANUC_6-axis_welding_robots.jpg' } },
+      { name: 'Picks objects by sight', year: 2015, needs: ['suction', 'depthcam', 'estimation', 'feedback'], image: { src: '/robotree/manipulation-2.jpg', thumb: '/robotree/thumbs/manipulation-2.webp', width: 960, height: 1114, alt: 'PR2, a two-armed robot, reaching for cups on a table.', caption: 'Willow Garage\'s PR2.', credit: 'Willow Garage', license: 'CC BY-SA 3.0', source: 'https://commons.wikimedia.org/wiki/File:PR2_Tabletop.jpg' } },
       { name: 'Learns skills from demos', year: 2023, needs: ['genpolicy'] },
       { name: 'Handles any object', needs: ['vla', 'tactile', 'deeprl', 'simtoreal'] },
     ],
@@ -160,10 +171,10 @@ const LADDERS: Ladder[] = [
           'Both methods turn the floor into a set of points joined by links. Finding a route then means finding the cheapest path through those links, which is what graph search does.',
         ],
         stillHard: 'Maps that are wrong or out of date, and people or objects that move. The route is only as good as the map.',
-        image: { src: '/robotree/visibility-graph.png', width: 1124, height: 595, alt: 'Four coloured shapes with straight lines joining every pair of corners that can see each other.', caption: 'A visibility graph: the shapes are obstacles.', credit: 'Lcmp7', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Grafo_de_visibilidad.png' },
+        image: { src: '/robotree/visibility-graph.png', thumb: '/robotree/thumbs/motionplan-1.webp', width: 1124, height: 595, alt: 'Four coloured shapes with straight lines joining every pair of corners that can see each other.', caption: 'A visibility graph: the shapes are obstacles.', credit: 'Lcmp7', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Grafo_de_visibilidad.png' },
       },
-      { name: 'Plans for a whole arm', year: 1996, needs: ['sampling'] },
-      { name: 'Avoids things at speed', year: 2018, needs: ['trajopt', 'stereo'] },
+      { name: 'Plans for a whole arm', year: 1996, needs: ['sampling'], image: { src: '/robotree/motionplan-2.jpg', thumb: '/robotree/thumbs/motionplan-2.webp', width: 472, height: 470, alt: 'Blue polygons with thin lines linking random points in the space between them.', caption: 'A probabilistic roadmap: random points joined wherever the way is clear.', credit: 'Eric O. Scott', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:PRM_with_Ob-maps.gif' } },
+      { name: 'Avoids things at speed', year: 2018, needs: ['trajopt'] },
       { name: 'Moves safely in a crowd', needs: ['forecast'] },
     ],
   },
@@ -173,10 +184,9 @@ const LADDERS: Ladder[] = [
     question: 'Where am I?',
     about: 'Where the robot is and how it is moving, relative to its surroundings.',
     milestones: [
-      { name: 'Finds itself on a map', year: 1999, needs: ['filters'], story: [
+      { name: 'Finds itself on a map', year: 1999, needs: ['filters'], image: { src: '/robotree/localization-1.jpg', thumb: '/robotree/thumbs/localization-1.webp', width: 960, height: 600, alt: 'A cartoon robot in a corridor, looking at a door.', caption: 'A robot that sees a door knows it must be beside one of the doors on its map.', credit: 'Daniel Lu', license: 'CC BY-SA 3.0', source: 'https://commons.wikimedia.org/wiki/File:Corridorbot_door.png' }, story: [
       'The robot already has a map, and has to work out where on it it is. Its wheels tell it roughly how far it has moved, but wheels slip, so that guess gets worse with distance. Its sensors correct it by matching what they see against the map.',
       'The date is that of Monte Carlo localization. The robot keeps thousands of guesses about where it might be. Each time it moves, every guess moves too. Guesses that match what the sensors see are kept and copied, and the rest die out, until they gather around the true position.',
-      'Kiva made the problem much easier by changing the building. A sticker on the floor simply tells the robot where it is.',
     ], stillHard: 'Places that look alike, such as long corridors, and places that have changed since the map was made.' },
       {
         name: 'Needs no map to start',
@@ -194,9 +204,10 @@ const LADDERS: Ladder[] = [
     question: "What's around me?",
     about: 'A 3D model of the space around the robot: free space, surfaces and obstacles.',
     milestones: [
-      { name: 'Maps a floor in 2D', year: 1999, needs: ['slam'] },
-      { name: 'Maps a room in 3D', year: 2011, needs: ['slam', 'stereo'] },
-      { name: '3D from a few photos', year: 2023, needs: ['recon3d', 'learneddepth'] },
+      { name: 'Maps obstacles nearby', year: 1985, needs: ['occgrid'] },
+      { name: 'Maps a floor in 2D', year: 1999, needs: ['slam', 'occgrid'], image: { src: '/robotree/mapping-2.jpg', thumb: '/robotree/thumbs/mapping-2.webp', width: 960, height: 640, alt: 'A laptop showing a floor plan drawn by a robot.', caption: 'A map made by a rescue robot at the 2010 RoboCup German Open.', credit: 'Mike1024', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:RoboCup_Rescue_arena_map_generated_by_robot_Hector_from_Darmstadt_at_2010_German_open.jpg' } },
+      { name: 'Maps a room in 3D', year: 2011, needs: ['slam', 'stereo'], image: { src: '/robotree/mapping-3.jpg', thumb: '/robotree/thumbs/mapping-3.webp', width: 960, height: 540, alt: 'A street intersection drawn in purple and orange laser points.', caption: 'A San Francisco intersection, from 18 seconds of laser scans.', credit: 'Daniel L. Lu', license: 'CC BY 4.0', source: 'https://commons.wikimedia.org/wiki/File:Ouster_OS1-64_lidar_point_cloud_of_intersection_of_Folsom_and_Dore_St,_San_Francisco.png' } },
+      { name: '3D from a few photos', year: 2023, needs: ['recon3d', 'learneddepth'], image: { src: '/robotree/mapping-4.jpg', thumb: '/robotree/thumbs/mapping-4.webp', width: 960, height: 576, alt: 'A collapsed tiled roof among trees, shown inside a 3D viewer.', caption: 'A collapsed building rebuilt in 3D with Gaussian splatting.', credit: 'Jurdein', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:3dgs_viewer_QIBWA66MsC.jpg' } },
       { name: 'Maps that know what things are', needs: ['openworld'] },
     ],
   },
@@ -206,8 +217,8 @@ const LADDERS: Ladder[] = [
     question: 'What shape is it, and exactly where?',
     about: 'Which objects are there, where each one ends, and its exact position and shape, precisely enough to grasp it.',
     milestones: [
-      { name: 'Spots a known object', year: 1999, needs: ['features'] },
-      { name: 'Names common objects', year: 2014, needs: ['detect'] },
+      { name: 'Spots a known object', year: 1999, needs: ['features'], image: { src: '/robotree/objects-1.jpg', thumb: '/robotree/thumbs/objects-1.webp', width: 600, height: 600, alt: 'A church photo with small marks on its distinctive points.', caption: 'SIFT features found on a photo.', credit: 'Lukas Mach', license: 'CC BY 3.0', source: 'https://commons.wikimedia.org/wiki/File:Sift_keypoints_filtering.jpg' } },
+      { name: 'Names common objects', year: 2014, needs: ['detect'], image: { src: '/robotree/objects-2.jpg', thumb: '/robotree/thumbs/objects-2.webp', width: 960, height: 617, alt: 'A desk with coloured boxes drawn around a laptop, chair, bag and other objects.', caption: 'Objects found by a neural network.', credit: 'MTheiler', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Detected-with-YOLO--Schreibtisch-mit-Objekten.jpg' } },
       { name: 'Finds what you describe', year: 2022, needs: ['openworld'] },
       { name: 'Exact pose of anything', needs: ['pose', 'learneddepth'] },
     ],
@@ -218,8 +229,8 @@ const LADDERS: Ladder[] = [
     question: "What's changing?",
     about: 'What is moving, and where it will go next.',
     milestones: [
-      { name: 'Tracks moving things', year: 2016, needs: ['tracking'] },
-      { name: 'Predicts traffic', year: 2020, needs: ['forecast'] },
+      { name: 'Tracks moving things', year: 2016, needs: ['tracking'], image: { src: '/robotree/motion-1.jpg', thumb: '/robotree/thumbs/motion-1.webp', width: 960, height: 636, alt: 'A dark floor plan with labelled boxes and trails for each person.', caption: 'People being followed through an airport by laser scanners.', credit: 'Saxotango', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:People_Tracking_with_LiDAR_in_Airport_Passport_Control.jpg' } },
+      { name: 'Predicts traffic', year: 2020, needs: ['forecast'], image: { src: '/robotree/motion-2.jpg', thumb: '/robotree/thumbs/motion-2.webp', width: 960, height: 638, alt: 'A small white Google self-driving car at an intersection.', caption: 'A Google self-driving car, before the project became Waymo.', credit: 'Grendelkhan', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Google_driverless_car_at_intersection.gk.jpg' } },
       { name: 'Anticipates people', needs: ['worldmodel'] },
     ],
   },
@@ -229,7 +240,7 @@ const LADDERS: Ladder[] = [
     question: 'What are you asking me to do?',
     about: 'Understanding a request in plain language, including the parts left unsaid.',
     milestones: [
-      { name: 'Follows typed commands', year: 1970, needs: [] },
+      { name: 'Follows typed commands', year: 1970, needs: [], image: { src: '/robotree/instructions-1.jpg', thumb: '/robotree/thumbs/instructions-1.webp', width: 500, height: 402, alt: 'Two engineers at a room-sized PDP-6 computer.', caption: 'The PDP-6, the kind of computer that ran SHRDLU, which moved simulated blocks on typed command.', credit: 'Computer History Museum', license: 'CC BY 3.0', source: 'https://commons.wikimedia.org/wiki/File:Dec_pdp-6.lg.jpg' } },
       { name: 'Takes open-ended requests', year: 2022, needs: ['llm'] },
       { name: 'Acts on what it sees', year: 2023, needs: ['vlm', 'vla'] },
       { name: 'Understands what you meant', needs: [] },
@@ -241,7 +252,7 @@ const LADDERS: Ladder[] = [
     question: 'How do I handle something new?',
     about: 'Using broad knowledge of the world in situations it was never trained for.',
     milestones: [
-      { name: 'Copes with variation', year: 2017, needs: ['simtoreal', 'synthetic'] },
+      { name: 'Copes with variation', year: 2017, needs: ['simtoreal', 'synthetic'], image: { src: '/robotree/generalization-1.jpg', thumb: '/robotree/thumbs/generalization-1.webp', width: 960, height: 1440, alt: 'A black robot hand holding a light bulb.', caption: 'The Shadow Hand. OpenAI trained one in simulation to turn a block in its fingers.', credit: 'Richard Greenhill and Hugo Elias, Shadow Robot Company', license: 'CC BY-SA 3.0', source: 'https://commons.wikimedia.org/wiki/File:Shadow_Hand_Bulb_large.jpg' } },
       { name: 'Same skill, new objects', year: 2023, needs: ['vla', 'pretrained'] },
       { name: 'New task, new place', needs: ['worldmodel'] },
     ],
@@ -255,15 +266,15 @@ const CAPABILITIES: Tech[] = LADDERS.flatMap(({ id, name, question, about, miles
     id: `${id}-${i + 1}`,
     lane: 'Capabilities' as const,
     track: name,
-    needs: i > 0 ? [`${id}-${i}`, ...m.needs] : m.needs,
+    after: i > 0 ? [`${id}-${i}`] : [],
     status: 'capability' as const,
     question,
     about: m.about ?? about,
   })),
 );
 
-// Milestones along the way: real robots, unlocked by the capabilities they needed. A commercial
-// robot also needs the research robot it grew out of, if there was one.
+// Milestones along the way: real robots. `needs` lists only what each one is known to have
+// used, which is often simpler than the state of the art. `after` is the robot it grew out of.
 const ROBOTS: Tech[] = [
   // First shown working, mostly in labs and competitions.
   {
@@ -293,27 +304,27 @@ const ROBOTS: Tech[] = [
     },
   },
   { id: 'asimo', name: 'ASIMO', type: 'Walking humanoid', lane: 'Research robots', year: 2000, needs: ['locomotion-1'], status: 'robot', about: 'ASIMO walked smoothly on two legs by planning its balance ahead of each step.', image: { src: '/robotree/asimo.jpg', thumb: '/robotree/thumbs/asimo.webp', width: 960, height: 1279, alt: 'ASIMO, a white humanoid robot with a dark visor, standing on display.', caption: 'ASIMO from 2001.', credit: 'Liauzh', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:ASIMO-2001.jpg' } },
-  { id: 'stanley', name: 'Stanley', type: 'Driverless desert racer', lane: 'Research robots', year: 2005, needs: ['localization-1', 'mapping-1', 'motionplan-1'], status: 'robot', about: 'Stanley won the DARPA Grand Challenge by driving itself across the desert.', image: { src: '/robotree/stanley.jpg', thumb: '/robotree/thumbs/stanley.webp', width: 960, height: 625, alt: 'Stanley, a blue off-road car with a row of sensors on its roof.', credit: 'Wikimedia Commons', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:Stanley2.JPG' } },
-  { id: 'bigdog', name: 'BigDog', type: 'Rough-terrain walker', lane: 'Research robots', year: 2005, needs: ['locomotion-2'], status: 'robot', about: 'BigDog carried loads over hills, mud and snow, and kept its feet when kicked.', image: { src: '/robotree/bigdog.jpg', thumb: '/robotree/thumbs/bigdog.webp', width: 960, height: 707, alt: 'Two four-legged BigDog robots walking across tarmac beside their operator.', credit: 'Lance Cpl. M. L. Meier, U.S. Marine Corps', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:Big_dog_military_robots.jpg' } },
-  { id: 'labdrone', name: 'Self-navigating drone', lane: 'Research robots', year: 2010, needs: ['localization-2', 'mapping-1', 'motionplan-1'], status: 'robot', about: 'Small lab drones that mapped a building while flying through it, without GPS.' },
-  { id: 'picker', name: 'Amazon Picking Challenge', type: 'Bin-picking arm', lane: 'Research robots', year: 2015, needs: ['manipulation-2', 'objects-2'], status: 'robot', about: 'Vision became good enough to pick mixed items out of a bin. The date is that of the first Amazon Picking Challenge.' },
+  { id: 'stanley', name: 'Stanley', type: 'Driverless desert racer', lane: 'Research robots', year: 2005, needs: ['mapping-1', 'gps', 'filters', 'lidar', 'optimal'], status: 'robot', about: 'Stanley won the DARPA Grand Challenge by driving itself across the desert.', image: { src: '/robotree/stanley.jpg', thumb: '/robotree/thumbs/stanley.webp', width: 960, height: 625, alt: 'Stanley, a blue off-road car with a row of sensors on its roof.', credit: 'Wikimedia Commons', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:Stanley2.JPG' } },
+  { id: 'bigdog', name: 'BigDog', type: 'Rough-terrain walker', lane: 'Research robots', year: 2005, needs: ['locomotion-2', 'hydraulics'], status: 'robot', about: 'BigDog carried loads over hills, mud and snow, and kept its feet when kicked.', image: { src: '/robotree/bigdog.jpg', thumb: '/robotree/thumbs/bigdog.webp', width: 960, height: 707, alt: 'Two four-legged BigDog robots walking across tarmac beside their operator.', credit: 'Lance Cpl. M. L. Meier, U.S. Marine Corps', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:Big_dog_military_robots.jpg' } },
+  { id: 'labdrone', name: 'Self-navigating drone', lane: 'Research robots', year: 2010, needs: ['localization-2', 'mapping-2', 'motionplan-1', 'lidar', 'optimal'], status: 'robot', about: 'Small lab drones that mapped a building while flying through it, without GPS.' },
+  { id: 'picker', name: 'Amazon Picking Challenge', type: 'Bin-picking arm', lane: 'Research robots', year: 2015, needs: ['manipulation-2'], status: 'robot', about: 'Vision became good enough to pick mixed items out of a bin. The date is that of the first Amazon Picking Challenge.' },
   { id: 'household', name: 'π0', type: 'Household robot', lane: 'Research robots', year: 2024, needs: ['manipulation-3', 'instructions-3', 'generalization-2'], status: 'robot', about: 'A model from Physical Intelligence, run on several robot arms. It folded laundry and cleared tables after learning from demonstrations.' },
 
   // Sold, or run as a service.
   { id: 'arm', name: 'Unimate', type: 'Industrial arm', lane: 'Commercial robots', year: 1961, needs: ['manipulation-1', 'actuation-1'], status: 'robot', about: 'Unimate went to work at General Motors, repeating taught motions in a workspace arranged around it. It was patented in the 1950s.', image: { src: '/robotree/arm.jpg', thumb: '/robotree/thumbs/arm.webp', width: 960, height: 884, alt: 'A Unimate robot arm pouring coffee into a cup held by a seated woman.', caption: 'Unimate pouring coffee at the Biltmore Hotel, 1967.', credit: 'Frank Q. Brown, Los Angeles Times', license: 'CC BY 4.0', source: 'https://commons.wikimedia.org/wiki/File:Unimate_pouring_coffee_for_a_woman_at_Biltmore_Hotel,_1967.jpg' } },
-  { id: 'warehouse', name: 'Kiva', type: 'Warehouse robot', lane: 'Commercial robots', year: 2003, needs: ['motionplan-1', 'localization-1', 'motors'], status: 'robot', about: 'Fleets that carry shelves to people, in buildings laid out for them. The date is when its three founders came together.', image: { src: '/robotree/warehouse.jpg', thumb: '/robotree/thumbs/warehouse.webp', width: 960, height: 708, alt: 'A flat orange wheeled robot with a round black lifting plate on top.', caption: 'A later Amazon robot. Amazon bought Kiva in 2012.', credit: 'Geni', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Amazon_warehouse_robot_2020.JPG' }, story: [
+  { id: 'warehouse', name: 'Kiva', type: 'Warehouse robot', lane: 'Commercial robots', year: 2003, needs: ['motionplan-1', 'markers', 'feedback'], status: 'robot', about: 'Fleets that carry shelves to people, in buildings laid out for them. The date is when its three founders came together.', image: { src: '/robotree/warehouse.jpg', thumb: '/robotree/thumbs/warehouse.webp', width: 960, height: 708, alt: 'A flat orange wheeled robot with a round black lifting plate on top.', caption: 'A later Amazon robot. Amazon bought Kiva in 2012.', credit: 'Geni', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Amazon_warehouse_robot_2020.JPG' }, story: [
       'Mick Mountz had worked at Webvan, an online grocer that went bust in 2001. Filling an order there cost three times what the business plan had assumed. He began to wonder how any item in a warehouse could reach any worker at any time, and decided the items had to "walk and talk on their own".',
       'He called his old MIT roommate Peter Wurman, who worked on software for coordinating many agents. Then he got hooked on videos of robot soccer, and a friend told him to meet "this RoboCup guy at Cornell". That was Raffaello D\'Andrea, whose team had won the world championship four times. They planned to talk for half an hour and talked for three. D\'Andrea joined in late 2003.',
-      'The robots find their way with stickers. Two-dimensional bar codes sit on the floor in a grid, one metre apart, and a camera under each robot reads them. Each sticker says where the robot is, and how far off centre it appears says how to steer. When Staples moved its robots to the other end of a building, engineers just laid stickers along the hallway between.',
+      'The robots find their way with stickers. Two-dimensional bar codes sit on the floor in a grid, one metre apart, and a camera under each robot reads them. Each sticker says where the robot is, and how far off centre it appears says how to steer. Between stickers it goes by how far its wheels have turned, which is called dead reckoning. Routes across the grid come from ordinary A*, the algorithm invented for Shakey. When Staples moved its robots to the other end of a building, engineers just laid stickers along the hallway between.',
       'To lift a shelf, the robot turns a big screw underneath it. That would spin the shelf too, so the robot rotates the opposite way at exactly the same speed, and the shelf stays still. From outside it looks like a pirouette.',
       'People still did the picking. Items vary too much in size and shape, and D\'Andrea said in 2008 that robot hands couldn\'t yet match human ones. Amazon bought the company in 2012 for about $775 million.',
     ], stillHard: 'Anything outside the grid. The floor is flat, marked and mostly free of people, and grasping the items themselves is a separate problem.' },
-  { id: 'cobot', name: 'UR5', type: 'Collaborative arm', lane: 'Commercial robots', year: 2008, needs: ['manipulation-1', 'touch-1', 'actuation-2', 'motionplan-2'], status: 'robot', about: 'An arm that can work next to people without a cage, because it stops when it bumps into something. The date is that of the first Universal Robots arm.', image: { src: '/robotree/cobot.jpg', thumb: '/robotree/thumbs/cobot.webp', width: 960, height: 1975, alt: 'A UR5 arm mounted on a wheeled case with a control tablet.', credit: 'GrowSkills Robotics', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Cobot.jpg' } },
-  { id: 'vacuum', name: 'Neato XV-11', type: 'Mapping robot vacuum', lane: 'Commercial robots', year: 2010, needs: ['mapping-1', 'localization-2', 'motionplan-1'], status: 'robot', about: 'Cheap laser scanners brought SLAM into the home. Earlier vacuums bounced around by simple rules.', image: { src: '/robotree/vacuum.jpg', thumb: '/robotree/thumbs/vacuum.webp', width: 960, height: 720, alt: 'A grey Neato XV-11 vacuum with its raised round laser scanner.', credit: 'Autopilot', license: 'CC BY-SA 3.0', source: 'https://commons.wikimedia.org/wiki/File:Neato_XV-11.jpg' } },
-  { id: 'drone', name: 'Skydio R1', type: 'Camera drone', lane: 'Commercial robots', year: 2018, needs: ['labdrone', 'mapping-2', 'motionplan-3'], status: 'robot', about: 'Follows a subject while avoiding obstacles, using only cameras. The date is that of the Skydio R1.', image: { src: '/robotree/drone.jpg', thumb: '/robotree/thumbs/drone.webp', width: 960, height: 638, alt: 'A small four-rotor Skydio drone in flight against a blue sky.', caption: 'A later model, the Skydio X10.', credit: 'Alexander Kubitza, U.S. Navy', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:Skydio_X10_in_flight.jpg' } },
-  { id: 'legged', name: 'Spot', type: 'Legged inspection robot', lane: 'Commercial robots', year: 2019, needs: ['bigdog', 'actuation-2', 'localization-2'], status: 'robot', about: 'Walks stairs and rough ground at industrial sites to take readings. The date is that of the first commercial Spot.', image: { src: '/robotree/legged.jpg', thumb: '/robotree/thumbs/legged.webp', width: 960, height: 640, alt: 'Spot, a yellow four-legged robot, walking on a forest path.', credit: 'Jonte', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Spot_by_Boston_Dynamics.jpg' } },
-  { id: 'pickerpro', name: 'Covariant', type: 'Warehouse picking arm', lane: 'Commercial robots', year: 2020, needs: ['picker', 'generalization-1'], status: 'robot', about: 'Covariant made arms that pick a wide range of items all day in working warehouses. The date is approximate.' },
-  { id: 'car', name: 'Waymo One', type: 'Robotaxi', lane: 'Commercial robots', year: 2020, needs: ['stanley', 'localization-2', 'mapping-2', 'objects-2', 'motion-2', 'motionplan-3'], status: 'robot', about: 'Drives with nobody at the wheel in mapped areas. The date is when Waymo opened driverless rides to the public.', image: { src: '/robotree/car.jpg', thumb: '/robotree/thumbs/car.webp', width: 960, height: 519, alt: 'A white Waymo minivan with a sensor dome on its roof, driving on a street.', caption: 'A Waymo minivan in testing, 2017.', credit: 'Dllu', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Waymo_Chrysler_Pacifica_in_Los_Altos,_2017.jpg' } },
+  { id: 'cobot', name: 'UR5', type: 'Collaborative arm', lane: 'Commercial robots', year: 2008, needs: ['manipulation-1', 'collision'], status: 'robot', about: 'An arm that can work next to people without a cage, because it stops when it bumps into something. The date is that of the first Universal Robots arm.', image: { src: '/robotree/cobot.jpg', thumb: '/robotree/thumbs/cobot.webp', width: 960, height: 1975, alt: 'A UR5 arm mounted on a wheeled case with a control tablet.', credit: 'GrowSkills Robotics', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Cobot.jpg' } },
+  { id: 'vacuum', name: 'Neato XV-11', type: 'Mapping robot vacuum', lane: 'Commercial robots', year: 2010, needs: ['mapping-2', 'localization-2', 'motionplan-1', 'lidar'], status: 'robot', about: 'Cheap laser scanners brought SLAM into the home. Earlier vacuums bounced around by simple rules.', image: { src: '/robotree/vacuum.jpg', thumb: '/robotree/thumbs/vacuum.webp', width: 960, height: 720, alt: 'A grey Neato XV-11 vacuum with its raised round laser scanner.', credit: 'Autopilot', license: 'CC BY-SA 3.0', source: 'https://commons.wikimedia.org/wiki/File:Neato_XV-11.jpg' } },
+  { id: 'drone', name: 'Skydio R1', type: 'Camera drone', lane: 'Commercial robots', year: 2018, needs: ['localization-2', 'mapping-3', 'motionplan-3', 'tracking'], after: ['labdrone'], status: 'robot', about: 'Follows a subject while avoiding obstacles, using only cameras. The date is that of the Skydio R1.', image: { src: '/robotree/drone.jpg', thumb: '/robotree/thumbs/drone.webp', width: 960, height: 638, alt: 'A small four-rotor Skydio drone in flight against a blue sky.', caption: 'A later model, the Skydio X10.', credit: 'Alexander Kubitza, U.S. Navy', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:Skydio_X10_in_flight.jpg' } },
+  { id: 'legged', name: 'Spot', type: 'Legged inspection robot', lane: 'Commercial robots', year: 2019, needs: ['localization-1', 'motors', 'optimal', 'stereo', 'markers'], after: ['bigdog'], status: 'robot', about: 'Walks stairs and rough ground at industrial sites to take readings. The date is that of the first commercial Spot.', image: { src: '/robotree/legged.jpg', thumb: '/robotree/thumbs/legged.webp', width: 960, height: 640, alt: 'Spot, a yellow four-legged robot, walking on a forest path.', credit: 'Jonte', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Spot_by_Boston_Dynamics.jpg' } },
+  { id: 'pickerpro', name: 'Covariant', type: 'Warehouse picking arm', lane: 'Commercial robots', year: 2020, needs: ['generalization-1', 'suction', 'cnn', 'imitation', 'deeprl'], status: 'robot', about: 'Covariant made arms that pick a wide range of items all day in working warehouses. The date is approximate.' },
+  { id: 'car', name: 'Waymo One', type: 'Robotaxi', lane: 'Commercial robots', year: 2020, needs: ['localization-1', 'objects-2', 'motion-2', 'motionplan-3', 'lidar'], after: ['stanley'], status: 'robot', about: 'Drives with nobody at the wheel in mapped areas. The date is when Waymo opened driverless rides to the public.', image: { src: '/robotree/car.jpg', thumb: '/robotree/thumbs/car.webp', width: 960, height: 519, alt: 'A white Waymo minivan with a sensor dome on its roof, driving on a street.', caption: 'A Waymo minivan in testing, 2017.', credit: 'Dllu', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Waymo_Chrysler_Pacifica_in_Los_Altos,_2017.jpg' } },
 ];
 
 export const TECHS: Tech[] = [
@@ -345,6 +356,11 @@ export const TECHS: Tech[] = [
       'Least squares picks the answer that makes the sum of the squared errors as small as possible. Adrien-Marie Legendre published it in 1805, for working out the orbits of comets. Carl Friedrich Gauss then said he had been using it since 1795, which started a famous argument over who came first.',
       'Bayesian inference starts from what you believed before, called the prior, and updates it with each measurement according to how likely that measurement would be. The result is a probability for every possible answer, not just one best guess.',
     ] },
+  { id: 'markers', name: 'Printed markers', lane: 'Perception', year: 1999, needs: [], about: 'Patterns made to be easy for a camera to read, placed where the robot will look. The date is that of ARToolKit, which made them popular.', story: [
+      'A marker does two jobs. Its code says which marker it is, and where it appears in the picture says how the camera is placed relative to it.',
+      'If you already know where each marker is, reading one tells the robot where it is. It needs no map of walls and furniture to match against, and small errors do not build up, because every new marker gives a fresh fix.',
+      'Kiva put one every metre on the warehouse floor. Changing the building was simpler than making the robot understand it.',
+    ], stillHard: 'It only works where someone has put markers, and they have to stay clean and in place.' },
   { id: 'camgeo', name: 'Multi-view geometry', lane: 'Perception', year: 1981, needs: [], about: 'How 3D points project into cameras, and how several views of a scene constrain each other.' },
   { id: 'features', name: 'Image features', lane: 'Perception', year: 1999, needs: [], about: 'Finds points that can be recognised again from another viewpoint. SIFT and ORB are designed by hand; SuperPoint is learned.' },
   { id: 'filters', name: 'Kalman and particle filters', lane: 'Perception', year: 1960, needs: ['estimation'], about: 'Track a changing state over time, weighting a motion model against noisy measurements.', story: [
@@ -352,7 +368,9 @@ export const TECHS: Tech[] = [
       'The Kalman filter, published by Rudolf Kálmán in 1960, stores the estimate as a mean, which is the best guess, and a covariance, which says how uncertain it is. It is the best possible estimator when the system is linear and the noise is Gaussian. A version for nonlinear systems helped navigate the Apollo spacecraft to the Moon.',
       'A particle filter, from 1993, stores many separate guesses instead. It can hold several possibilities at once, such as being in one of two identical corridors, which a single mean cannot. The cost is more computation.',
     ] },
-  { id: 'slam', name: 'SLAM and odometry', lane: 'Perception', year: 1986, needs: ['filters', 'camgeo'], about: 'Tracks the robot while mapping its surroundings, using cameras, LiDAR and inertial sensors. Modern systems optimise a graph of constraints.' },
+  { id: 'occgrid', name: 'Occupancy grids', lane: 'Perception', year: 1985, needs: ['estimation'], about: 'Divides the ground into small squares and estimates from sensor readings whether each one is blocked, free or unknown.' },
+  { id: 'gps', name: 'Satellite positioning', lane: 'Perception', year: 1995, needs: [], about: 'Works out a position on Earth from the timing of satellite signals. The date is when GPS became fully operational.' },
+  { id: 'slam', name: 'SLAM and odometry', lane: 'Perception', year: 1986, needs: ['filters'], about: 'Tracks the robot while mapping its surroundings, using cameras, LiDAR and inertial sensors. Modern systems optimise a graph of constraints.' },
   { id: 'stereo', name: 'Stereo matching', lane: 'Perception', year: 2005, needs: ['camgeo'], about: 'Gets depth by matching pixels between two cameras. The date is that of semi-global matching, still widely used.' },
 
   // Learned perception
@@ -362,15 +380,18 @@ export const TECHS: Tech[] = [
   { id: 'learneddepth', name: 'Learned depth', lane: 'Perception', year: 2017, needs: ['stereo', 'cnn', 'synthetic'], status: 'frontier', about: 'Predicts depth from one or two cameras. FoundationStereo combines learned stereo matching with a single-image depth prior to work on new scenes.' },
   { id: 'pose', name: '6D object pose', lane: 'Perception', year: 2017, needs: ['camgeo', 'cnn', 'synthetic'], status: 'frontier', about: 'Finds the position and rotation of an object. Classical methods match a CAD model; FoundationPose handles unseen objects from a CAD model or a few reference images.' },
   { id: 'recon3d', name: 'Learned 3D reconstruction', lane: 'Perception', year: 2020, needs: ['camgeo', 'transformer'], status: 'frontier', about: 'Networks that represent or predict 3D scenes from images, from NeRF to feed-forward models such as DUSt3R and VGGT.' },
-  { id: 'learnedslam', name: 'Learned SLAM', lane: 'Perception', year: 2021, needs: ['slam', 'features', 'cnn'], status: 'frontier', about: 'Replaces hand-designed matching with networks while keeping geometric optimisation, as in DROID-SLAM.' },
+  { id: 'learnedslam', name: 'Learned SLAM', lane: 'Perception', year: 2021, needs: ['slam', 'camgeo', 'features', 'cnn'], status: 'frontier', about: 'Replaces hand-designed matching with networks while keeping geometric optimisation, as in DROID-SLAM.' },
   { id: 'tracking', name: 'Tracking', lane: 'Perception', year: 2016, needs: ['filters', 'detect'], about: 'Follows objects or points through a video, from Kalman filters over detections to learned trackers such as CoTracker and SAM 2.' },
   { id: 'forecast', name: 'Motion forecasting', lane: 'Perception', year: 2020, needs: ['tracking', 'transformer'], status: 'frontier', about: 'Predicts where people and vehicles will go next. Most of the work so far comes from self-driving.' },
 
   // Hardware
+  { id: 'hydraulics', name: 'Hydraulic actuators', lane: 'Hardware', year: 1951, needs: ['feedback'], about: 'Oil under high pressure pushes a piston, and a fast valve controls the flow. They are very strong for their size. The date is that of the Moog servo valve.' },
+  { id: 'suction', name: 'Suction grippers', lane: 'Hardware', year: 1654, needs: [], about: 'A cup and a vacuum pump. It only needs one good patch of surface, so there are no fingers to place. The date is that of Otto von Guericke\'s vacuum demonstration in Magdeburg, where teams of horses could not pull apart two emptied half-spheres.' },
+  { id: 'lidar', name: 'Laser scanners', lane: 'Hardware', year: 1996, needs: [], about: 'Sweep a laser beam around and measure the distance to whatever it hits. The date is that of the SICK LMS 200 series, once common on research robots.' },
+  { id: 'depthcam', name: 'Depth cameras', lane: 'Hardware', year: 2010, needs: [], about: 'Give a distance for every pixel as well as a colour. The date is that of the Microsoft Kinect, which made them cheap.' },
   { id: 'motors', name: 'Electric actuators', lane: 'Hardware', year: 1972, needs: ['feedback'], about: 'Brushless motors with precise torque control. The date is that of field-oriented control, which made smooth torque possible.', story: [
       'In a brushless motor, permanent magnets sit on the part that turns, and coils sit on the part that stays still. Electronics switch the current between the coils to keep pulling the magnets round. There are no brushes rubbing, so there is less to wear out.',
       'Field-oriented control measures the angle of the rotor and splits the current into two parts: one that produces torque, and one that only strengthens or weakens the magnetic field. Controlling them separately makes torque nearly proportional to a single current, so it can be set smoothly and precisely.',
-      'Kiva shows that the motor doesn\'t have to be the best one. Its engineers bought ordinary motors and gearboxes, and let the control software make up for the differences between them.',
     ] },
   { id: 'compliant', name: 'Compliant actuation', lane: 'Hardware', year: 1995, needs: ['motors'], about: 'Joints that give on contact and can sense force, using springs in series with the motor or strong motors with low gearing.' },
   { id: 'hands', name: 'Robot hands', lane: 'Hardware', year: 1982, needs: ['motors', 'dynamics'], about: 'From simple two-finger grippers to hands with enough joints to move an object within the grasp. The date is that of early multi-finger hands.' },
@@ -381,8 +402,12 @@ export const TECHS: Tech[] = [
       'Steam engines had feedback before there was a theory for it. In a governor, two heavy balls spin with the engine. If it runs too fast, they swing outwards and close the steam valve. If it slows, they drop and open it.',
       'Some governors made the engine\'s speed swing up and down instead of settling. In 1868 James Clerk Maxwell worked out why, in a paper called On Governors, by asking when a small disturbance dies away and when it grows. The date is that of his paper.',
       'PID control adds up three corrections: one proportional to the error now, one to the error built up over time (its integral), and one to how fast it is changing (its derivative).',
-      'Kiva robots use feedback to stay on their grid. If a floor sticker appears off to one side, the robot steers back towards its centre.',
+      'Kiva robots use feedback to stay on their grid. If a floor sticker appears off to one side, the robot steers back towards its centre. That let Kiva use ordinary motors and gearboxes, because the control software made up for their differences.',
     ], image: { src: '/robotree/governor.png', width: 960, height: 798, alt: 'Engraving of two heavy balls hanging from a spinning shaft, linked by a lever to a valve in a steam pipe.', caption: 'A governor (left) linked to the steam valve (right).', credit: 'R. Routledge', license: 'public domain', source: 'https://commons.wikimedia.org/wiki/File:Centrifugal_governor.png' } },
+  { id: 'playback', name: 'Record and replay', lane: 'Control', year: 1954, needs: ['feedback'], about: 'Someone moves the arm through the job once. It stores the position of each joint and goes back to them in order. The date is when George Devol filed the patent behind Unimate.' },
+  { id: 'zmp', name: 'Zero moment point', lane: 'Control', year: 1968, needs: ['dynamics'], about: 'The point on the ground where the push of the floor balances the robot. While it stays inside the area of the feet, the robot does not start to tip.' },
+  { id: 'footplacement', name: 'Balance by foot placement', lane: 'Control', year: 1986, needs: ['feedback'], about: 'Marc Raibert\'s simple rules for legs: bounce, keep the body level, and choose where each foot lands to stay balanced. The date is that of his book, Legged Robots That Balance.' },
+  { id: 'collision', name: 'Collision detection', lane: 'Control', year: 2005, needs: ['motors', 'dynamics'], about: 'Compares the current in each motor with what the motion should need. A mismatch means the arm has hit something, so no touch sensor is required.' },
   { id: 'dynamics', name: 'Kinematics and dynamics', lane: 'Control', year: 1955, needs: [], about: 'The equations linking joint angles to hand position, and joint torques to motion.' },
   { id: 'optimal', name: 'Optimal and predictive control', lane: 'Control', year: 1960, needs: ['feedback'], about: 'Chooses actions by minimising a cost. LQR solves the linear case; model predictive control re-solves a short horizon at every step.' },
   { id: 'force', name: 'Force and impedance control', lane: 'Control', year: 1985, needs: ['feedback', 'dynamics'], about: 'Controls how the robot responds to contact, for example by acting like a spring, instead of only tracking positions.' },

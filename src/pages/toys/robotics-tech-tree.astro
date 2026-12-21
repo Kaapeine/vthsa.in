@@ -4,12 +4,12 @@ import { TECHS } from '../../lib/robotree/data';
 import {
   arrange,
   ARROW,
-  cardHeight,
+  CARD_H,
   CARD_W,
   isTechnique,
   linkPaths,
 } from '../../lib/robotree/geometry';
-import { layout } from '../../lib/robotree/layout';
+import { layout, sources } from '../../lib/robotree/layout';
 
 const tree = layout(TECHS);
 const { placed, lanes, eras } = tree;
@@ -20,7 +20,7 @@ const view = arrange(tree, visible);
 const { laneTops, laneWidth, width, height } = view;
 const left = (id: string) => view.x.get(id) ?? 0;
 const top = (id: string) => view.y.get(id) ?? 0;
-const links = TECHS.flatMap((t) => t.needs.map((from) => ({ from, to: t.id })));
+const links = TECHS.flatMap((t) => sources(t).map((from) => ({ from, to: t.id })));
 const paths = linkPaths(links, view);
 ---
 
@@ -53,13 +53,13 @@ const paths = linkPaths(links, view);
             x={left(tech.id)}
             y={top(tech.id)}
             width={CARD_W}
-            height={cardHeight(tech)}
+            height={CARD_H}
           />
         ))}
         <rect class="frame" id="frame" />
       </svg>
       <div class="fade">
-      <div class="tree" id="tree" style={`width:${width}px;height:${height}px`}>
+      <div class="tree" id="tree" style={`width:${width}px;height:${height}px;--card-w:${CARD_W}px;--card-h:${CARD_H}px`}>
         {
           eras.map((era) => (
             <div
@@ -119,13 +119,18 @@ const paths = linkPaths(links, view);
               ]}
               data-id={tech.id}
               aria-pressed="false"
-              style={`left:${left(tech.id)}px;top:${top(tech.id)}px;width:${CARD_W}px;height:${cardHeight(tech)}px`}
+              style={`left:${left(tech.id)}px;top:${top(tech.id)}px`}
             >
-              {tech.image?.thumb && (
-                <img src={tech.image.thumb} width="400" height="227" alt="" draggable="false" />
-              )}
-              <span class="name">{tech.name}</span>
-              <span class="year">{[tech.track ?? tech.type, tech.year ?? 'Not yet'].filter(Boolean).join(' · ')}</span>
+              <span class="pic">
+                {tech.image?.thumb && (
+                  <img src={tech.image.thumb} width="336" height="288" alt="" draggable="false" />
+                )}
+              </span>
+              <span class="text">
+                <span class="name">{tech.name}</span>
+                <span class="kind">{tech.track ?? tech.type ?? tech.lane ?? 'The goal'}</span>
+                <span class="year">{tech.year ?? 'Not yet'}</span>
+              </span>
             </button>
           ))
         }
@@ -148,16 +153,15 @@ const paths = linkPaths(links, view);
 <script>
   import { TECHS } from '../../lib/robotree/data';
   import { arrange, CARD_W, isTechnique, linkPaths } from '../../lib/robotree/geometry';
-  import { layout, reach } from '../../lib/robotree/layout';
+  import { history as historyOf, layout } from '../../lib/robotree/layout';
 
-  const STATE_KEY = 'robotree-view-14';
+  const STATE_KEY = 'robotree-view-18';
   const MIN_ZOOM = 1; // any smaller and the cards are hard to read
   const START_ZOOM = 1.3; // card names at about 15px
   const MAX_ZOOM = 2.5;
   const byId = new Map(TECHS.map((t) => [t.id, t]));
   const plan = layout(TECHS);
   const technique = (id: string) => isTechnique(byId.get(id)!);
-  const needs = (id: string) => byId.get(id)!.needs;
   const unlocks = (id: string) => TECHS.filter((t) => t.needs.includes(id)).map((t) => t.id);
 
   const viewport = document.getElementById('viewport')!;
@@ -177,8 +181,10 @@ const paths = linkPaths(links, view);
   const allButton = document.getElementById('all')!;
   let selected: string | null = null;
   // The robot or capability whose history is open. Stays put while looking at
-  // the techniques inside it.
+  // the cards inside it.
   let root: string | null = null;
+  // The histories to step back through, after opening an earlier robot from a later one's.
+  let trail: string[] = [];
   let showAll = false;
   let overview: { x: number; y: number; k: number } | null = null; // to go back to
 
@@ -337,12 +343,14 @@ const paths = linkPaths(links, view);
     animateTo(centredOn(id, view.k));
   }
 
-  const history = (id: string) => reach(id, needs).add(id);
+  const history = (id: string) => historyOf(id, byId);
 
   function visibleTechs() {
     if (showAll) return new Set(byId.keys());
     if (!root && !selected) return new Set([...byId.keys()].filter((id) => !technique(id)));
-    return new Set([root, selected].flatMap((id) => (id ? [...history(id)] : [])));
+    const open = root ? history(root) : new Set<string>();
+    if (selected && !open.has(selected)) for (const id of history(selected)) open.add(id);
+    return open;
   }
 
   let shownNow = '';
@@ -446,8 +454,11 @@ const paths = linkPaths(links, view);
       details.append(chips('Techniques, oldest first', techniques));
     }
     if (tech.needs.length) details.append(chips('Directly needs', tech.needs));
+    if (tech.after?.length) details.append(chips('Came after', tech.after));
     const next = unlocks(id);
     if (next.length) details.append(chips('Unlocks', next));
+    const later = TECHS.filter((t) => t.after?.includes(id)).map((t) => t.id);
+    if (later.length) details.append(chips('Followed by', later));
     details.scrollTop = 0;
   }
 
@@ -455,8 +466,18 @@ const paths = linkPaths(links, view);
     const wasOpen = root !== null;
     const anchor = id ?? root; // stays put on screen while the rest rearranges
     const previous = view;
-    if (!id) root = null;
-    else if (!technique(id)) root = id;
+    const inside = !showAll && id !== null && root !== null && history(root).has(id);
+    if (!id) {
+      root = null;
+      trail = [];
+    } else if (inside && id !== root && byId.get(id)!.status === 'robot') {
+      // An earlier robot: what it used isn't shown here, so open its own history.
+      trail.push(root!);
+      root = id;
+    } else if (!technique(id) && !inside) {
+      root = id;
+      trail = [];
+    } // Any other card inside an open history only shows its details.
     selected = id;
     stopAnimation();
     showDetails(id);
@@ -495,9 +516,13 @@ const paths = linkPaths(links, view);
     if (!animation) go(view);
   }
 
-  // One step out: from a technique to the history it's in, then to the overview.
+  // One step out: from a card inside a history to the history itself, then to
+  // the later robot it was opened from, if any, then to the overview.
   function back() {
-    select(selected !== root ? root : null);
+    if (selected !== root) return select(root);
+    const rest = trail.slice(0, -1);
+    select(trail.at(-1) ?? null);
+    trail = rest;
   }
 
   // Scrolling moves along the timeline; with Shift it moves up and down. Zooming
@@ -557,7 +582,7 @@ const paths = linkPaths(links, view);
     select(selected);
   });
 
-  document.getElementById('close')!.addEventListener('click', () => select(null));
+  document.getElementById('close')!.addEventListener('click', back);
 
   // Click or drag on the overview map to move there.
   function goToMapPoint(e: PointerEvent) {
@@ -591,8 +616,7 @@ const paths = linkPaths(links, view);
     // A keyboard click has detail 0 and never follows a drag.
     if (moved && e.detail !== 0) return;
     const id = (e.target as Element).closest<HTMLElement>('.card')?.dataset.id ?? null;
-    if (id === null) select(null);
-    else if (id === selected) back();
+    if (id === null || id === selected) back();
     else select(id);
   });
   document.addEventListener('keydown', (e) => {
@@ -781,10 +805,10 @@ const paths = linkPaths(links, view);
   .card {
     position: absolute;
     display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    padding: 0 8px;
+    width: var(--card-w);
+    height: var(--card-h);
+    padding: 0;
+    overflow: hidden;
     text-align: left;
     font-family: inherit;
     color: #fff;
@@ -793,6 +817,35 @@ const paths = linkPaths(links, view);
     border-radius: 6px;
     cursor: pointer;
     transition: opacity 0.15s ease, border-color 0.15s ease;
+  }
+  /* The picture fills the card. Without one, a plain tint takes its place. */
+  .pic {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgb(122 136 255 / 0.28), rgb(122 136 255 / 0.06));
+  }
+  .pic img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  /* Darkened from the left, so the text stays readable over the picture. */
+  .text {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 6px 8px;
+    background: linear-gradient(90deg, rgb(8 11 31 / 0.92) 35%, rgb(8 11 31 / 0.35));
+  }
+  .kind {
+    margin-top: auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* Doubled class so this beats the coloured borders below. */
   .card.card:hover,
@@ -805,10 +858,11 @@ const paths = linkPaths(links, view);
     font-weight: 700;
     line-height: 14px;
   }
+  .kind,
   .year {
     font-size: 10px;
     line-height: 12px;
-    color: rgb(var(--gray));
+    color: #c3caff;
   }
   .card.frontier {
     border-style: dashed;
@@ -818,24 +872,9 @@ const paths = linkPaths(links, view);
     background: var(--accent-dark);
     border-color: #7a88ff;
   }
-  .card.capability .year {
-    color: #c3caff;
-  }
   .card.unreached {
     background: #080b1f;
     border-style: dashed;
-  }
-  .card img {
-    display: block;
-    width: calc(100% + 16px);
-    height: 84px;
-    margin: 0 -8px 5px;
-    object-fit: cover;
-    border-radius: 5px 5px 0 0;
-    pointer-events: none;
-  }
-  .card.robot:has(img) {
-    justify-content: flex-start;
   }
   .card.robot {
     border-color: #fff;
@@ -844,7 +883,7 @@ const paths = linkPaths(links, view);
     background: var(--accent);
     border-color: #fff;
   }
-  .card.future .year {
+  .card.future :is(.kind, .year) {
     color: #fff;
   }
 
