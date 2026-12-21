@@ -94,6 +94,13 @@ describe('robotics tech tree', () => {
   it('attaches every algorithm list to an idea', () => {
     const lists = TECHS.filter((t) => t.algorithms?.length);
     expect(lists.length).toBeGreaterThan(25);
+    // At most three per idea, and short enough to share one line of pills under the card.
+    const width = (label: string) => 12 + label.length * 5.3 + 3;
+    for (const t of lists) {
+      expect(t.algorithms!.length, t.id).toBeLessThanOrEqual(3);
+      const total = t.algorithms!.reduce((sum, a) => sum + width(a.short ?? a.name), 0);
+      expect(total, t.id).toBeLessThanOrEqual(210);
+    }
     for (const t of lists) expect(['robot', 'capability', 'future'].includes(t.status!), t.id).toBe(false);
   });
 
