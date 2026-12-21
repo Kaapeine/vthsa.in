@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GOAL, TECHS } from './data';
 import { layout, reach } from './layout';
@@ -50,6 +51,16 @@ describe('robotics tech tree', () => {
     for (const t of TECHS) {
       const inRow = t.lane === 'Research robots' || t.lane === 'Commercial robots';
       expect(inRow, t.id).toBe(t.status === 'robot');
+    }
+  });
+
+  it('has every picture it refers to, with a credit', () => {
+    for (const t of TECHS) {
+      if (!t.image) continue;
+      for (const src of [t.image.src, t.image.thumb]) {
+        if (src) expect(existsSync(`public${src}`), src).toBe(true);
+      }
+      expect(t.image.credit && t.image.license && t.image.alt, t.id).toBeTruthy();
     }
   });
 

@@ -4,7 +4,7 @@ import { TECHS } from '../../lib/robotree/data';
 import {
   arrange,
   ARROW,
-  CARD_H,
+  cardHeight,
   CARD_W,
   isTechnique,
   linkPaths,
@@ -53,11 +53,12 @@ const paths = linkPaths(links, view);
             x={left(tech.id)}
             y={top(tech.id)}
             width={CARD_W}
-            height={CARD_H}
+            height={cardHeight(tech)}
           />
         ))}
         <rect class="frame" id="frame" />
       </svg>
+      <div class="fade">
       <div class="tree" id="tree" style={`width:${width}px;height:${height}px`}>
         {
           eras.map((era) => (
@@ -118,13 +119,17 @@ const paths = linkPaths(links, view);
               ]}
               data-id={tech.id}
               aria-pressed="false"
-              style={`left:${left(tech.id)}px;top:${top(tech.id)}px;width:${CARD_W}px;height:${CARD_H}px`}
+              style={`left:${left(tech.id)}px;top:${top(tech.id)}px;width:${CARD_W}px;height:${cardHeight(tech)}px`}
             >
+              {tech.image?.thumb && (
+                <img src={tech.image.thumb} width="400" height="227" alt="" draggable="false" />
+              )}
               <span class="name">{tech.name}</span>
               <span class="year">{[tech.track ?? tech.type, tech.year ?? 'Not yet'].filter(Boolean).join(' · ')}</span>
             </button>
           ))
         }
+      </div>
       </div>
     </div>
 
@@ -145,7 +150,7 @@ const paths = linkPaths(links, view);
   import { arrange, CARD_W, isTechnique, linkPaths } from '../../lib/robotree/geometry';
   import { layout, reach } from '../../lib/robotree/layout';
 
-  const STATE_KEY = 'robotree-view-13';
+  const STATE_KEY = 'robotree-view-14';
   const MIN_ZOOM = 1; // any smaller and the cards are hard to read
   const START_ZOOM = 1.3; // card names at about 15px
   const MAX_ZOOM = 2.5;
@@ -182,6 +187,29 @@ const paths = linkPaths(links, view);
     node.className = className;
     node.textContent = text;
     return node;
+  }
+
+  function picture(image: NonNullable<(typeof TECHS)[number]['image']>) {
+    const figure = document.createElement('figure');
+    const img = document.createElement('img');
+    img.width = image.width;
+    img.height = image.height;
+    img.alt = image.alt;
+    img.src = image.src;
+    const full = document.createElement('a');
+    full.href = image.src;
+    full.target = '_blank';
+    full.title = 'Open full size';
+    full.append(img);
+    if (image.height >= image.width) figure.className = 'tall';
+    const link = el('a', '', `${image.credit}, ${image.license}`) as HTMLAnchorElement;
+    link.href = image.source;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    const caption = el('figcaption', '', image.caption ? `${image.caption} Credit: ` : 'Credit: ');
+    caption.append(link);
+    figure.append(full, caption);
+    return figure;
   }
 
   function chips(label: string, ids: string[]) {
@@ -256,6 +284,7 @@ const paths = linkPaths(links, view);
   function stopAnimation() {
     cancelAnimationFrame(animation);
     animation = 0;
+    tree.style.willChange = '';
   }
 
   function animateTo(target: typeof view) {
@@ -263,16 +292,27 @@ const paths = linkPaths(links, view);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setView(target);
     const from = view;
     const to = bounded(target);
-    const start = performance.now();
+    // Longer moves take longer, so they don't rush past.
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    if (distance < 1 && to.k === from.k) return draw(to);
+    const duration = clamp(220 + distance * 0.25, 280, 520);
+    // Move the tree as one image while animating. Otherwise every frame that
+    // changes the zoom redraws all of it. Text sharpens again at the end.
+    tree.style.willChange = 'transform';
+    // Timed from the first frame, not from now: rearranging the cards can take a
+    // while, and that would skip the start of the movement.
+    let start = 0;
     const step = (now: number) => {
-      const t = clamp((now - start) / 280, 0, 1);
+      start ||= now;
+      const t = clamp((now - start) / duration, 0, 1);
       const e = 1 - (1 - t) ** 3;
       draw({
         x: from.x + (to.x - from.x) * e,
         y: from.y + (to.y - from.y) * e,
         k: from.k + (to.k - from.k) * e,
       });
-      animation = t < 1 ? requestAnimationFrame(step) : 0;
+      if (t < 1) animation = requestAnimationFrame(step);
+      else stopAnimation();
     };
     animation = requestAnimationFrame(step);
   }
@@ -305,8 +345,14 @@ const paths = linkPaths(links, view);
     return new Set([root, selected].flatMap((id) => (id ? [...history(id)] : [])));
   }
 
+  let shownNow = '';
+
   // Show only `visible`, closed up, keeping the `anchor` card where it is on screen.
-  function rearrange(visible: Set<string>, anchor: string | null) {
+  // Returns whether anything changed.
+  function rearrange(visible: Set<string>, anchor: string | null): boolean {
+    const key = [...visible].sort().join();
+    if (key === shownNow) return false;
+    shownNow = key;
     const card = anchor ? cards.get(anchor)! : null;
     const before = card && !card.classList.contains('gone') ? { x: card.offsetLeft, y: card.offsetTop } : null;
     const next = arrange(plan, visible);
@@ -351,12 +397,13 @@ const paths = linkPaths(links, view);
       if (d !== null) paths[i].setAttribute('d', d);
     });
     // May be out of bounds; select() eases it back in.
-    if (!card || !before || !visible.has(anchor!)) return;
+    if (!card || !before || !visible.has(anchor!)) return true;
     draw({
       x: view.x - (card.offsetLeft - before.x) * view.k,
       y: view.y - (card.offsetTop - before.y) * view.k,
       k: view.k,
     });
+    return true;
   }
 
   // Frame an open history. If it's too wide to read whole, show its latest part.
@@ -365,10 +412,10 @@ const paths = linkPaths(links, view);
     const h = viewport.clientHeight;
     const left = Math.min(...[...history(id)].map((i) => cards.get(i)!.offsetLeft));
     const right = cards.get(id)!.offsetLeft + CARD_W;
-    const k = clamp(Math.min(w / (right - left + 80), h / treeH), MIN_ZOOM, START_ZOOM);
-    const fits = (right - left + 80) * k <= w;
+    const k = clamp(Math.min(w / (right - left + 140), h / treeH), MIN_ZOOM, START_ZOOM);
+    const fits = (right - left + 140) * k <= w;
     return {
-      x: fits ? (w - (left + right) * k) / 2 : w - 40 - right * k,
+      x: fits ? (w - (left + right) * k) / 2 : w - 70 - right * k,
       y: treeH * k <= h ? (h - treeH * k) / 2 : 0,
       k,
     };
@@ -383,8 +430,15 @@ const paths = linkPaths(links, view);
     details.replaceChildren(
       el('p', 'place', place),
       el('h2', '', tech.name),
+      ...(tech.image ? [picture(tech.image)] : []),
       el('p', '', tech.about),
+      ...(tech.story ?? []).map((text) => el('p', '', text)),
     );
+    if (tech.stillHard) {
+      const hard = el('p', 'hard', '');
+      hard.append(el('strong', '', 'Still hard: '), tech.stillHard);
+      details.append(hard);
+    }
     if (!technique(id)) {
       const techniques = [...history(id)]
         .filter(technique)
@@ -394,7 +448,7 @@ const paths = linkPaths(links, view);
     if (tech.needs.length) details.append(chips('Directly needs', tech.needs));
     const next = unlocks(id);
     if (next.length) details.append(chips('Unlocks', next));
-    panel.scrollTop = 0;
+    details.scrollTop = 0;
   }
 
   function select(id: string | null, move = true) {
@@ -406,7 +460,7 @@ const paths = linkPaths(links, view);
     selected = id;
     stopAnimation();
     showDetails(id);
-    rearrange(visibleTechs(), anchor);
+    const changed = rearrange(visibleTechs(), anchor);
 
     const chain = id ? history(id) : new Set<string>();
     tree.classList.toggle('tracing', id !== null);
@@ -420,12 +474,16 @@ const paths = linkPaths(links, view);
       path.classList.toggle('on', chain.has(path.dataset.from!) && chain.has(path.dataset.to!));
     }
 
+    // Cards that jump to new places while the view also moves look broken, so when
+    // the cards change, go straight there and fade the new picture in.
+    const go = changed ? setView : animateTo;
+    if (move && changed) tree.animate([{ opacity: 0 }, { opacity: 1 }], 220);
     if (move && !showAll) {
       if (id && id === root) {
         if (!wasOpen) overview = previous;
-        animateTo(framing(id));
+        go(framing(id));
       } else if (!id && overview) {
-        animateTo(overview);
+        go(overview);
         overview = null;
       }
     }
@@ -434,8 +492,7 @@ const paths = linkPaths(links, view);
       const right = view.x + (cards.get(id)!.offsetLeft + CARD_W) * view.k;
       if (right > viewport.clientWidth) reveal(id);
     }
-    if (!move) setView(view);
-    else if (!animation) animateTo(view);
+    if (!animation) go(view);
   }
 
   // One step out: from a technique to the history it's in, then to the overview.
@@ -608,6 +665,12 @@ const paths = linkPaths(links, view);
   .gone {
     display: none !important;
   }
+  /* Cards and arrows fade out at the sides instead of being cut off. */
+  .fade {
+    position: absolute;
+    inset: 0;
+    mask-image: linear-gradient(to right, transparent, #000 32px calc(100% - 32px), transparent);
+  }
   .tree {
     position: absolute;
     top: 0;
@@ -708,7 +771,7 @@ const paths = linkPaths(links, view);
     border-top: 1px solid #1c2036;
   }
   .lane span {
-    margin-left: 24px;
+    margin-left: 56px;
     display: inline-block;
     font-size: 0.7rem;
     line-height: 22px;
@@ -762,6 +825,18 @@ const paths = linkPaths(links, view);
     background: #080b1f;
     border-style: dashed;
   }
+  .card img {
+    display: block;
+    width: calc(100% + 16px);
+    height: 84px;
+    margin: 0 -8px 5px;
+    object-fit: cover;
+    border-radius: 5px 5px 0 0;
+    pointer-events: none;
+  }
+  .card.robot:has(img) {
+    justify-content: flex-start;
+  }
   .card.robot {
     border-color: #fff;
   }
@@ -797,16 +872,15 @@ const paths = linkPaths(links, view);
   .panel {
     flex: none;
     position: relative;
-    width: min(360px, 34vw);
-    overflow-y: auto;
-    padding: 1.1rem 1.25rem;
+    width: clamp(340px, 44vw, 720px);
+    box-sizing: border-box;
+    /* Only the text inside scrolls, so it never touches the border or the ×. */
+    padding: 2.75rem 0.75rem 1.75rem 2rem;
     background: #05070f;
     border: 1px solid #3a4470;
     border-radius: 8px;
     font-size: 0.85rem;
     line-height: 1.55;
-    scrollbar-width: thin;
-    scrollbar-color: var(--accent) transparent;
     animation: panel-in 0.2s ease-out;
   }
   .panel[hidden] {
@@ -854,6 +928,13 @@ const paths = linkPaths(links, view);
     outline: none;
   }
 
+  .details {
+    height: 100%;
+    overflow-y: auto;
+    padding-right: 1.25rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) transparent;
+  }
   /* Filled in by the script, so its children need :global. */
   .details :global(.place) {
     margin: 0 2rem 0.35rem 0;
@@ -865,9 +946,38 @@ const paths = linkPaths(links, view);
     font-size: 1.25rem;
   }
   .details :global(p) {
-    margin: 0 0 0.5rem;
+    margin: 0 0 0.75rem;
+  }
+  .details :global(.hard) {
+    padding-left: 0.8rem;
+    border-left: 2px solid #f0b040;
+  }
+  .details :global(figure) {
+    margin: 0 0 0.9rem;
+  }
+  /* Text runs beside a tall photo instead of starting below it. */
+  .details :global(figure.tall) {
+    float: left;
+    width: 40%;
+    margin: 0.3rem 1.1rem 0.6rem 0;
+  }
+  .details :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+  }
+  .details :global(figcaption) {
+    margin-top: 0.3rem;
+    font-size: 0.7rem;
+    color: rgb(var(--gray));
+  }
+  .details :global(figcaption a) {
+    color: inherit;
+    text-decoration: underline;
   }
   .details :global(.chips) {
+    clear: both;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

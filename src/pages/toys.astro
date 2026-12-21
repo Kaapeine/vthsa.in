@@ -1,37 +1,7 @@
 ---
 import ToyLayout from '../layouts/ToyLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
-
-type Toy = {
-  title: string;
-  description: string;
-  url: string;
-  external?: boolean;
-};
-
-// Little web tools I've built for myself. Add a line here for each new toy.
-const tools: Toy[] = [
-  {
-    title: 'Timer',
-    description: 'A skeuomorphic dial timer',
-    url: '/toys/timer',
-  },
-  {
-    title: 'Metronome',
-    description: 'An analog-style pendulum metronome',
-    url: '/toys/metronome',
-  },
-  {
-    title: 'Luck Surface Area',
-    description: 'A Monte Carlo sim of how taking small chances compounds',
-    url: '/toys/luck-surface-area',
-  },
-  {
-    title: 'Robotics Tech Tree',
-    description: 'A Civ-style tech tree of how robots got here, and what is left to unlock',
-    url: '/toys/robotics-tech-tree',
-  },
-];
+import { toys } from '../lib/toys';
 ---
 
 <ToyLayout description={SITE_DESCRIPTION} align="top">
@@ -40,11 +10,11 @@ const tools: Toy[] = [
   </p>
 
   {
-    tools.length === 0 ? (
+    toys.length === 0 ? (
       <p class="empty">No toys yet — check back soon.</p>
     ) : (
       <ul id="toys-list">
-        {tools.map((toy) => (
+        {toys.map((toy) => (
           <li class="plain-link">
             <a
               href={toy.url}

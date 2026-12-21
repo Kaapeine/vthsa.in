@@ -5,8 +5,10 @@ export const CARD_W = 150;
 export const CARD_H = 62; // two lines of name plus two of label, at the card's px sizes
 export const ARROW = 8; // length of an arrowhead
 const COL_W = 190;
-const ROW_H = 72;
-const PAD_X = 24;
+/** Robot cards are taller, with a photo on top. */
+export const ROBOT_H = 146;
+const ROW_GAP = 10;
+const PAD_X = 56; // matches the margin on .lane span
 const PAD_TOP = 80; // room for the era names and the first lane name
 const PAD_BOTTOM = 24;
 const LANE_GAP = 36;
@@ -41,29 +43,33 @@ export function arrange(tree: ReturnType<typeof layout>, visible: Set<string>) {
   const width = PAD_X + (col - 1) * COL_W + CARD_W + PAD_X;
 
   const y = new Map<string, number>();
+  const heights = new Map(shown.map((p) => [p.tech.id, cardHeight(p.tech)]));
   const laneTops = new Map<string, number>();
   let top = PAD_TOP;
-  let upperEnd = PAD_TOP + ROW_H; // bottom of the robot and capability rows
+  let upperEnd = PAD_TOP + CARD_H + ROW_GAP; // bottom of the robot and capability rows
   for (const lane of tree.lanes) {
     const members = shown.filter((p) => p.tech.lane === lane.name);
     if (!members.length) continue;
     const rows = [...new Set(members.map((p) => p.row))].sort((a, b) => a - b);
-    for (const p of members) y.set(p.tech.id, top + rows.indexOf(p.row) * ROW_H);
+    const rowH = cardHeight(members[0].tech) + ROW_GAP;
+    for (const p of members) y.set(p.tech.id, top + rows.indexOf(p.row) * rowH);
     laneTops.set(lane.name, top - LANE_LABEL);
-    top += rows.length * ROW_H;
+    top += rows.length * rowH;
     if (!isTechnique(members[0].tech)) upperEnd = top;
     top += LANE_GAP;
   }
   // The goal has no lane: centre it on the robot and capability rows.
   for (const p of shown) {
-    if (!p.tech.lane) y.set(p.tech.id, (PAD_TOP + upperEnd - (ROW_H - CARD_H) - CARD_H) / 2);
+    if (!p.tech.lane) y.set(p.tech.id, (PAD_TOP + upperEnd - ROW_GAP - CARD_H) / 2);
   }
-  const bottom = Math.max(PAD_TOP, ...y.values()) + CARD_H;
+  const bottom = Math.max(PAD_TOP, ...[...y].map(([id, at]) => at + heights.get(id)!));
   // Lanes stop short of the goal's column.
   const goal = shown.find((p) => !p.tech.lane);
   const laneWidth = goal ? x.get(goal.tech.id)! - 30 : width;
-  return { x, y, eras, laneTops, laneWidth, width, height: bottom + PAD_BOTTOM };
+  return { x, y, heights, eras, laneTops, laneWidth, width, height: bottom + PAD_BOTTOM };
 }
+
+export const cardHeight = (t: Tech) => (t.status === 'robot' ? ROBOT_H : CARD_H);
 
 export type Arrangement = ReturnType<typeof arrange>;
 
@@ -78,13 +84,13 @@ export interface Link {
  * ends in a short level stretch that stops where its arrowhead begins, so the
  * head is always level and the line never shows through it.
  */
-export function linkPaths(links: Link[], { x, y }: Pick<Arrangement, 'x' | 'y'>) {
+export function linkPaths(links: Link[], { x, y, heights }: Pick<Arrangement, 'x' | 'y' | 'heights'>) {
   return links.map((link) => {
     if (!x.has(link.from) || !x.has(link.to)) return null;
     const x1 = x.get(link.from)! + CARD_W;
-    const y1 = y.get(link.from)! + CARD_H / 2;
+    const y1 = y.get(link.from)! + heights.get(link.from)! / 2;
     const x2 = x.get(link.to)!;
-    const y2 = y.get(link.to)! + CARD_H / 2;
+    const y2 = y.get(link.to)! + heights.get(link.to)! / 2;
     const base = x2 - ARROW - 1;
     const end = base - 5;
     const bend = (end - x1) * 0.5;

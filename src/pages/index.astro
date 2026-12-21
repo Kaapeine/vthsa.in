@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
+import { toys } from '../lib/toys';
 
 function fmtDate(d: Date): string {
   const dd = String(d.getDate()).padStart(2, '0');
@@ -58,6 +59,11 @@ for (const entry of library) {
       href: link.url,
     });
   }
+}
+
+for (const toy of toys) {
+  if (!toy.date) continue;
+  items.push({ date: toy.date, type: 'toy', title: toy.title, href: toy.url });
 }
 
 const recent = items

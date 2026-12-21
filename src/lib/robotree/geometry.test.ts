@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GOAL, TECHS } from './data';
-import { arrange, CARD_H, CARD_W, isTechnique, linkPaths } from './geometry';
+import { arrange, CARD_W, cardHeight, isTechnique, linkPaths } from './geometry';
 import { layout, reach } from './layout';
 
 const tree = layout(TECHS);
@@ -13,13 +13,16 @@ function expectNoOverlap(visible: Set<string>) {
   expect(y.size).toBe(visible.size);
   const shown = tree.placed.filter((p) => visible.has(p.tech.id));
   for (const a of shown) {
-    expect(y.get(a.tech.id)! + CARD_H).toBeLessThanOrEqual(height);
+    expect(y.get(a.tech.id)! + cardHeight(a.tech)).toBeLessThanOrEqual(height);
     expect(x.get(a.tech.id)!).toBeGreaterThan(0);
     expect(x.get(a.tech.id)! + CARD_W).toBeLessThanOrEqual(width);
     for (const b of shown) {
       if (a.col < b.col) expect(x.get(a.tech.id)!).toBeLessThan(x.get(b.tech.id)!);
       if (a !== b && a.col === b.col) {
-        expect(Math.abs(y.get(a.tech.id)! - y.get(b.tech.id)!)).toBeGreaterThanOrEqual(CARD_H);
+        const [upper, lower] = y.get(a.tech.id)! < y.get(b.tech.id)! ? [a, b] : [b, a];
+        expect(y.get(upper.tech.id)! + cardHeight(upper.tech)).toBeLessThanOrEqual(
+          y.get(lower.tech.id)!,
+        );
       }
     }
   }
