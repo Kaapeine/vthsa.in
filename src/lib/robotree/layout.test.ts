@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { GOAL, TECHS } from './data';
+import { layout, reach } from './layout';
+
+const needs = (id: string) => TECHS.find((t) => t.id === id)!.needs;
+
+describe('robotics tech tree', () => {
+  it('has unique ids', () => {
+    expect(new Set(TECHS.map((t) => t.id)).size).toBe(TECHS.length);
+  });
+
+  it('places every tech in its own cell, right of what it needs', () => {
+    const { placed } = layout(TECHS);
+    const at = new Map(placed.map((p) => [p.tech.id, p]));
+    expect(new Set(placed.map((p) => `${p.col},${p.row}`)).size).toBe(TECHS.length);
+    for (const p of placed) {
+      for (const id of p.tech.needs) expect(at.get(id)!.col).toBeLessThan(p.col);
+    }
+  });
+
+  it('keeps cards in the same column from overlapping', () => {
+    const { placed } = layout(TECHS);
+    for (const a of placed) {
+      for (const b of placed) {
+        if (a !== b && a.col === b.col) expect(Math.abs(a.row - b.row)).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it('only contains techs that lead to the goal', () => {
+    const used = reach(GOAL, needs);
+    expect(TECHS.filter((t) => t.id !== GOAL && t.status !== 'robot' && !used.has(t.id)).map((t) => t.id)).toEqual([]);
+  });
+
+  it('has every decade in order and keeps cards inside theirs', () => {
+    const { placed, eras } = layout(TECHS);
+    const decades = eras.filter((e) => /^\d{4}s$/.test(e.name));
+    expect(decades.map((e) => e.name)).toEqual(
+      ['1960s', '1970s', '1980s', '1990s', '2000s', '2010s', '2020s'],
+    );
+    for (const { tech, col } of placed) {
+      if (!tech.year || tech.year < 1960) continue;
+      const era = decades.find((e) => e.name === `${Math.floor(tech.year! / 10)}0s`)!;
+      expect(col, tech.id).toBeGreaterThanOrEqual(era.col);
+      expect(col, tech.id).toBeLessThan(era.col + era.cols);
+    }
+  });
+
+  it('puts robots, and only robots, in the robot rows', () => {
+    for (const t of TECHS) {
+      const inRow = t.lane === 'Research robots' || t.lane === 'Commercial robots';
+      expect(inRow, t.id).toBe(t.status === 'robot');
+    }
+  });
+
+  it('never needs something from a later year', () => {
+    const year = new Map(TECHS.map((t) => [t.id, t.year ?? Infinity]));
+    const early = TECHS.flatMap((t) =>
+      t.needs.filter((id) => year.get(id)! > year.get(t.id)!).map((id) => `${t.id} needs ${id}`),
+    );
+    expect(early).toEqual([]);
+  });
+
+  it('rejects cycles', () => {
+    const base = { lane: 'Control', about: '' } as const;
+    expect(() =>
+      layout([
+        { ...base, id: 'a', name: 'a', needs: ['b'] },
+        { ...base, id: 'b', name: 'b', needs: ['a'] },
+      ]),
+    ).toThrow(/Cycle/);
+  });
+});

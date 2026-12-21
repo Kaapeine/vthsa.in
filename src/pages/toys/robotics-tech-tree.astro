@@ -1,0 +1,896 @@
+---
+import ToyLayout from '../../layouts/ToyLayout.astro';
+import { TECHS } from '../../lib/robotree/data';
+import {
+  arrange,
+  ARROW,
+  CARD_H,
+  CARD_W,
+  isTechnique,
+  linkPaths,
+} from '../../lib/robotree/geometry';
+import { layout } from '../../lib/robotree/layout';
+
+const tree = layout(TECHS);
+const { placed, lanes, eras } = tree;
+
+// First paint: robots and capabilities only. The script reveals techniques.
+const visible = new Set(TECHS.filter((t) => !isTechnique(t)).map((t) => t.id));
+const view = arrange(tree, visible);
+const { laneTops, laneWidth, width, height } = view;
+const left = (id: string) => view.x.get(id) ?? 0;
+const top = (id: string) => view.y.get(id) ?? 0;
+const links = TECHS.flatMap((t) => t.needs.map((from) => ({ from, to: t.id })));
+const paths = linkPaths(links, view);
+---
+
+<ToyLayout
+  toyName="Robotics Tech Tree"
+  description="A Civilization-style tech tree of robotics, worked backwards from the general-purpose robot."
+  align="fill"
+>
+  <div class="wrap">
+    <h1 class="sr-only">Robotics tech tree</h1>
+    <div class="stage">
+    <div class="viewport" id="viewport">
+      <div class="zoom" id="zoom" role="group" aria-label="Zoom">
+        <button type="button" id="all" aria-pressed="false">All techniques</button>
+        <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+        <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
+        <button type="button" data-zoom="reset">Reset</button>
+      </div>
+      <svg
+        class="map"
+        id="map"
+        viewBox={`0 0 ${width} ${height}`}
+        style={`aspect-ratio:${width}/${height}`}
+        aria-hidden="true"
+      >
+        {placed.map(({ tech }) => (
+          <rect
+            class:list={['dot', tech.status, { gone: !visible.has(tech.id) }]}
+            data-dot={tech.id}
+            x={left(tech.id)}
+            y={top(tech.id)}
+            width={CARD_W}
+            height={CARD_H}
+          />
+        ))}
+        <rect class="frame" id="frame" />
+      </svg>
+      <div class="tree" id="tree" style={`width:${width}px;height:${height}px`}>
+        {
+          eras.map((era) => (
+            <div
+              class:list={['era', { gone: !view.eras.has(era.name) }]}
+              data-era={era.name}
+              style={`left:${view.eras.get(era.name)?.left ?? 0}px;width:${view.eras.get(era.name)?.width ?? 0}px`}
+            >
+              <span>{era.name}</span>
+            </div>
+          ))
+        }
+        {
+          lanes.map((lane) => (
+            <div
+              class:list={['lane', { gone: !laneTops.has(lane.name) }]}
+              data-lane={lane.name}
+              style={`top:${laneTops.get(lane.name) ?? 0}px;width:${laneWidth}px`}
+            >
+              <span>{lane.name}</span>
+            </div>
+          ))
+        }
+        <svg width={width} height={height} aria-hidden="true">
+          <defs>
+            {['arrow', 'arrow-on'].map((id) => (
+              <marker
+                id={id}
+                viewBox="0 0 8 8"
+                refX="0"
+                refY="4"
+                markerWidth={ARROW}
+                markerHeight={ARROW}
+                markerUnits="userSpaceOnUse"
+                orient="auto"
+              >
+                <polygon points="0,0 8,4 0,8" />
+              </marker>
+            ))}
+          </defs>
+          {links.map((l, i) => (
+            <path
+              class:list={['link', { gone: !paths[i] }]}
+              d={paths[i] ?? ''}
+              data-from={l.from}
+              data-to={l.to}
+            />
+          ))}
+        </svg>
+        {
+          placed.map(({ tech }) => (
+            <button
+              type="button"
+              class:list={[
+                'card',
+                tech.status,
+                { unreached: tech.track && !tech.year, gone: !visible.has(tech.id) },
+              ]}
+              data-id={tech.id}
+              aria-pressed="false"
+              style={`left:${left(tech.id)}px;top:${top(tech.id)}px;width:${CARD_W}px;height:${CARD_H}px`}
+            >
+              <span class="name">{tech.name}</span>
+              <span class="year">{[tech.track ?? tech.type, tech.year ?? 'Not yet'].filter(Boolean).join(' · ')}</span>
+            </button>
+          ))
+        }
+      </div>
+    </div>
+
+    <aside class="panel" id="panel" aria-label="Details" hidden>
+      <button type="button" class="close" id="close" aria-label="Close">×</button>
+      <div class="details" id="details" aria-live="polite"></div>
+    </aside>
+    </div>
+
+    <p class="hint">
+      Scroll to move through time, drag to move anywhere, click a robot or capability to see what it took. Dashed means not solved yet.
+    </p>
+  </div>
+</ToyLayout>
+
+<script>
+  import { TECHS } from '../../lib/robotree/data';
+  import { arrange, CARD_W, isTechnique, linkPaths } from '../../lib/robotree/geometry';
+  import { layout, reach } from '../../lib/robotree/layout';
+
+  const STATE_KEY = 'robotree-view-13';
+  const MIN_ZOOM = 1; // any smaller and the cards are hard to read
+  const START_ZOOM = 1.3; // card names at about 15px
+  const MAX_ZOOM = 2.5;
+  const byId = new Map(TECHS.map((t) => [t.id, t]));
+  const plan = layout(TECHS);
+  const technique = (id: string) => isTechnique(byId.get(id)!);
+  const needs = (id: string) => byId.get(id)!.needs;
+  const unlocks = (id: string) => TECHS.filter((t) => t.needs.includes(id)).map((t) => t.id);
+
+  const viewport = document.getElementById('viewport')!;
+  const tree = document.getElementById('tree')!;
+  const details = document.getElementById('details')!;
+  const panel = document.getElementById('panel')!;
+  const cards = new Map(
+    [...tree.querySelectorAll<HTMLButtonElement>('.card')].map((c) => [c.dataset.id!, c]),
+  );
+  const map = document.getElementById('map') as unknown as SVGSVGElement;
+  const frame = document.getElementById('frame')!;
+  const dots = [...map.querySelectorAll<SVGRectElement>('.dot')];
+  const paths = [...tree.querySelectorAll<SVGPathElement>('.link')];
+  const eras = [...tree.querySelectorAll<HTMLElement>('.era')];
+  const lanes = [...tree.querySelectorAll<HTMLElement>('.lane')];
+  const linkLayer = tree.querySelector('svg')!;
+  const allButton = document.getElementById('all')!;
+  let selected: string | null = null;
+  // The robot or capability whose history is open. Stays put while looking at
+  // the techniques inside it.
+  let root: string | null = null;
+  let showAll = false;
+  let overview: { x: number; y: number; k: number } | null = null; // to go back to
+
+  function el(tag: string, className: string, text: string) {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+  }
+
+  function chips(label: string, ids: string[]) {
+    const row = el('div', 'chips', '');
+    row.append(el('span', 'chips-label', label));
+    for (const id of ids) {
+      const chip = el('button', 'chip', byId.get(id)!.name) as HTMLButtonElement;
+      chip.type = 'button';
+      chip.addEventListener('click', () => {
+        select(id);
+        if (showAll || technique(id)) reveal(id);
+      });
+      row.append(chip);
+    }
+    return row;
+  }
+
+  // The tree is drawn at (x, y) in the viewport, scaled by k.
+  let view = { x: 0, y: 0, k: 1 };
+  let animation = 0;
+  let treeW = tree.offsetWidth;
+  let treeH = tree.offsetHeight;
+  const eraLabels = [...tree.querySelectorAll<HTMLElement>('.era span')];
+  const laneLabels = [...tree.querySelectorAll<HTMLElement>('.lane span')];
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+  // The start of the timeline, or the whole tree centred if it fits.
+  function homeView() {
+    const k = START_ZOOM;
+    return {
+      x: Math.max(0, (viewport.clientWidth - treeW * k) / 2),
+      y: Math.max(0, (viewport.clientHeight - treeH * k) / 2),
+      k,
+    };
+  }
+
+  // The nearest view that's allowed: a readable zoom, and no dragging past the
+  // edges of the tree. If the tree is smaller than the viewport, it's centred.
+  function bounded(next: typeof view) {
+    const k = clamp(next.k, MIN_ZOOM, MAX_ZOOM);
+    const within = (at: number, size: number, room: number, spare = 0) =>
+      size <= room ? (room - size) / 2 : clamp(at, room - size - spare, 0);
+    return {
+      x: within(next.x, treeW * k, viewport.clientWidth),
+      // Spare room below, so the last row can clear the map and the buttons.
+      y: within(next.y, treeH * k, viewport.clientHeight, map.clientHeight + 16),
+      k,
+    };
+  }
+
+  function setView(next: typeof view) {
+    draw(bounded(next));
+  }
+
+  // Draws a view as given. Only animations use this directly: bounding each frame
+  // would make the tree jump when it has just changed size.
+  function draw(next: typeof view) {
+    view = next;
+    const { k } = view;
+    tree.style.transform = `translate(${view.x}px, ${view.y}px) scale(${k})`;
+    frame.setAttribute('x', String(-view.x / k));
+    frame.setAttribute('y', String(-view.y / k));
+    frame.setAttribute('width', String(viewport.clientWidth / k));
+    frame.setAttribute('height', String(viewport.clientHeight / k));
+    // Keep lane names at the left edge and era names at the top while panning.
+    const shift = Math.max(0, -view.x / k);
+    for (const label of laneLabels) label.style.transform = `translateX(${shift}px)`;
+    const drop = Math.max(0, -view.y / k);
+    for (const label of eraLabels) label.style.transform = `translateY(${drop}px)`;
+  }
+
+  function stopAnimation() {
+    cancelAnimationFrame(animation);
+    animation = 0;
+  }
+
+  function animateTo(target: typeof view) {
+    stopAnimation();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setView(target);
+    const from = view;
+    const to = bounded(target);
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = clamp((now - start) / 280, 0, 1);
+      const e = 1 - (1 - t) ** 3;
+      draw({
+        x: from.x + (to.x - from.x) * e,
+        y: from.y + (to.y - from.y) * e,
+        k: from.k + (to.k - from.k) * e,
+      });
+      animation = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    animation = requestAnimationFrame(step);
+  }
+
+  // Scale by `factor` while keeping the point (px, py) of the viewport fixed.
+  function zoomed(px: number, py: number, factor: number) {
+    const k = clamp(view.k * factor, MIN_ZOOM, MAX_ZOOM);
+    const ratio = k / view.k;
+    return { x: px - (px - view.x) * ratio, y: py - (py - view.y) * ratio, k };
+  }
+
+  function centredOn(id: string, k: number) {
+    const card = cards.get(id)!;
+    return {
+      x: viewport.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2) * k,
+      y: viewport.clientHeight / 2 - (card.offsetTop + card.offsetHeight / 2) * k,
+      k,
+    };
+  }
+
+  function reveal(id: string) {
+    animateTo(centredOn(id, view.k));
+  }
+
+  const history = (id: string) => reach(id, needs).add(id);
+
+  function visibleTechs() {
+    if (showAll) return new Set(byId.keys());
+    if (!root && !selected) return new Set([...byId.keys()].filter((id) => !technique(id)));
+    return new Set([root, selected].flatMap((id) => (id ? [...history(id)] : [])));
+  }
+
+  // Show only `visible`, closed up, keeping the `anchor` card where it is on screen.
+  function rearrange(visible: Set<string>, anchor: string | null) {
+    const card = anchor ? cards.get(anchor)! : null;
+    const before = card && !card.classList.contains('gone') ? { x: card.offsetLeft, y: card.offsetTop } : null;
+    const next = arrange(plan, visible);
+    const { x, y, laneTops, width, height } = next;
+    treeW = width;
+    treeH = height;
+    tree.style.width = `${width}px`;
+    tree.style.height = `${height}px`;
+    linkLayer.setAttribute('width', String(width));
+    linkLayer.setAttribute('height', String(height));
+    map.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    map.style.aspectRatio = `${width}/${height}`;
+    for (const [id, c] of cards) {
+      c.classList.toggle('gone', !visible.has(id));
+      if (!visible.has(id)) continue;
+      c.style.left = `${x.get(id)}px`;
+      c.style.top = `${y.get(id)}px`;
+    }
+    for (const dot of dots) {
+      const id = dot.dataset.dot!;
+      dot.classList.toggle('gone', !visible.has(id));
+      if (!visible.has(id)) continue;
+      dot.setAttribute('x', String(x.get(id)));
+      dot.setAttribute('y', String(y.get(id)));
+    }
+    for (const era of eras) {
+      const span = next.eras.get(era.dataset.era!);
+      era.classList.toggle('gone', !span);
+      if (!span) continue;
+      era.style.left = `${span.left}px`;
+      era.style.width = `${span.width}px`;
+    }
+    for (const lane of lanes) {
+      const top = laneTops.get(lane.dataset.lane!);
+      lane.classList.toggle('gone', top === undefined);
+      lane.style.width = `${next.laneWidth}px`;
+      if (top !== undefined) lane.style.top = `${top}px`;
+    }
+    const links = paths.map((p) => ({ from: p.dataset.from!, to: p.dataset.to! }));
+    linkPaths(links, next).forEach((d, i) => {
+      paths[i].classList.toggle('gone', d === null);
+      if (d !== null) paths[i].setAttribute('d', d);
+    });
+    // May be out of bounds; select() eases it back in.
+    if (!card || !before || !visible.has(anchor!)) return;
+    draw({
+      x: view.x - (card.offsetLeft - before.x) * view.k,
+      y: view.y - (card.offsetTop - before.y) * view.k,
+      k: view.k,
+    });
+  }
+
+  // Frame an open history. If it's too wide to read whole, show its latest part.
+  function framing(id: string) {
+    const w = viewport.clientWidth;
+    const h = viewport.clientHeight;
+    const left = Math.min(...[...history(id)].map((i) => cards.get(i)!.offsetLeft));
+    const right = cards.get(id)!.offsetLeft + CARD_W;
+    const k = clamp(Math.min(w / (right - left + 80), h / treeH), MIN_ZOOM, START_ZOOM);
+    const fits = (right - left + 80) * k <= w;
+    return {
+      x: fits ? (w - (left + right) * k) / 2 : w - 40 - right * k,
+      y: treeH * k <= h ? (h - treeH * k) / 2 : 0,
+      k,
+    };
+  }
+
+  // The side panel. It narrows the viewport, so fill it before framing anything.
+  function showDetails(id: string | null) {
+    panel.hidden = id === null;
+    if (!id) return;
+    const tech = byId.get(id)!;
+    const place = [tech.track ?? tech.type ?? tech.lane, tech.year ?? 'Not yet'].filter(Boolean).join(' · ');
+    details.replaceChildren(
+      el('p', 'place', place),
+      el('h2', '', tech.name),
+      el('p', '', tech.about),
+    );
+    if (!technique(id)) {
+      const techniques = [...history(id)]
+        .filter(technique)
+        .sort((a, b) => byId.get(a)!.year! - byId.get(b)!.year!);
+      details.append(chips('Techniques, oldest first', techniques));
+    }
+    if (tech.needs.length) details.append(chips('Directly needs', tech.needs));
+    const next = unlocks(id);
+    if (next.length) details.append(chips('Unlocks', next));
+    panel.scrollTop = 0;
+  }
+
+  function select(id: string | null, move = true) {
+    const wasOpen = root !== null;
+    const anchor = id ?? root; // stays put on screen while the rest rearranges
+    const previous = view;
+    if (!id) root = null;
+    else if (!technique(id)) root = id;
+    selected = id;
+    stopAnimation();
+    showDetails(id);
+    rearrange(visibleTechs(), anchor);
+
+    const chain = id ? history(id) : new Set<string>();
+    tree.classList.toggle('tracing', id !== null);
+    map.classList.toggle('tracing', id !== null);
+    for (const dot of dots) dot.classList.toggle('on', chain.has(dot.dataset.dot!));
+    for (const [cardId, card] of cards) {
+      card.classList.toggle('on', chain.has(cardId));
+      card.setAttribute('aria-pressed', String(cardId === id));
+    }
+    for (const path of paths) {
+      path.classList.toggle('on', chain.has(path.dataset.from!) && chain.has(path.dataset.to!));
+    }
+
+    if (move && !showAll) {
+      if (id && id === root) {
+        if (!wasOpen) overview = previous;
+        animateTo(framing(id));
+      } else if (!id && overview) {
+        animateTo(overview);
+        overview = null;
+      }
+    }
+    // The panel may have pushed the clicked card out of view.
+    if (move && id && (showAll || id !== root)) {
+      const right = view.x + (cards.get(id)!.offsetLeft + CARD_W) * view.k;
+      if (right > viewport.clientWidth) reveal(id);
+    }
+    if (!move) setView(view);
+    else if (!animation) animateTo(view);
+  }
+
+  // One step out: from a technique to the history it's in, then to the overview.
+  function back() {
+    select(selected !== root ? root : null);
+  }
+
+  // Scrolling moves along the timeline; with Shift it moves up and down. Zooming
+  // is only on the buttons, so trackpad pinches (ctrl+wheel) do nothing.
+  viewport.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (e.ctrlKey) return;
+      stopAnimation();
+      const main = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const delta = main * (e.deltaMode === 1 ? 16 : 1);
+      setView(e.shiftKey ? { ...view, y: view.y - delta } : { ...view, x: view.x - delta });
+    },
+    { passive: false },
+  );
+
+  let drag: { id: number; x: number; y: number } | null = null;
+  let moved = false;
+  let travel = 0;
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || drag) return;
+    moved = false;
+    travel = 0;
+    stopAnimation();
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== drag?.id) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    // Ignore the jitter of a plain click.
+    travel += Math.hypot(dx, dy);
+    if (travel > 5) moved = true;
+    if (moved) setView({ ...view, x: view.x + dx, y: view.y + dy });
+  });
+  const release = (e: PointerEvent) => {
+    if (e.pointerId === drag?.id) drag = null;
+  };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+
+  document.getElementById('zoom')!.addEventListener('click', (e) => {
+    e.stopPropagation(); // not a click on the tree, so keep the selection
+    const action = (e.target as Element).closest<HTMLElement>('[data-zoom]')?.dataset.zoom;
+    if (!action) return;
+    if (action === 'reset') return animateTo(root && !showAll ? framing(root) : homeView());
+    animateTo(
+      zoomed(viewport.clientWidth / 2, viewport.clientHeight / 2, action === 'in' ? 1.4 : 1 / 1.4),
+    );
+  });
+
+  allButton.addEventListener('click', () => {
+    showAll = !showAll;
+    allButton.setAttribute('aria-pressed', String(showAll));
+    select(selected);
+  });
+
+  document.getElementById('close')!.addEventListener('click', () => select(null));
+
+  // Click or drag on the overview map to move there.
+  function goToMapPoint(e: PointerEvent) {
+    const box = map.getBoundingClientRect();
+    setView({
+      x: viewport.clientWidth / 2 - ((e.clientX - box.left) / box.width) * treeW * view.k,
+      y: viewport.clientHeight / 2 - ((e.clientY - box.top) / box.height) * treeH * view.k,
+      k: view.k,
+    });
+  }
+  map.addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); // not a drag of the tree itself
+    if (e.button !== 0) return;
+    stopAnimation();
+    map.setPointerCapture(e.pointerId);
+    goToMapPoint(e);
+  });
+  map.addEventListener('pointermove', (e) => {
+    if (map.hasPointerCapture(e.pointerId)) goToMapPoint(e);
+  });
+  map.addEventListener('click', (e) => e.stopPropagation()); // keep the selection
+
+  // Tabbing to an off-screen card: move the camera, not the browser's scroll.
+  tree.addEventListener('focusin', (e) => {
+    const card = e.target as HTMLElement;
+    viewport.scrollTo(0, 0);
+    if (card.matches(':focus-visible') && card.dataset.id) reveal(card.dataset.id);
+  });
+
+  viewport.addEventListener('click', (e) => {
+    // A keyboard click has detail 0 and never follows a drag.
+    if (moved && e.detail !== 0) return;
+    const id = (e.target as Element).closest<HTMLElement>('.card')?.dataset.id ?? null;
+    if (id === null) select(null);
+    else if (id === selected) back();
+    else select(id);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && selected) back();
+  });
+
+  // Keep the view across reloads. A first visit starts at the
+  // beginning of the timeline.
+  window.addEventListener('pagehide', () => {
+    try {
+      sessionStorage.setItem(STATE_KEY, JSON.stringify({ view, selected, root, showAll }));
+    } catch {}
+  });
+  let saved: {
+    view: typeof view;
+    selected: string | null;
+    root: string | null;
+    showAll: boolean;
+  } | null = null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? 'null');
+  } catch {}
+  showAll = saved?.showAll ?? false;
+  allButton.setAttribute('aria-pressed', String(showAll));
+  if (saved?.root && byId.has(saved.root)) root = saved.root;
+  select(saved?.selected && byId.has(saved.selected) ? saved.selected : null, false);
+  setView(saved?.view ?? homeView());
+  new ResizeObserver(() => {
+    if (!animation) setView(view); // an animation already ends in bounds
+  }).observe(viewport);
+</script>
+
+<style>
+  .wrap {
+    overflow-x: clip; /* the panel slides in from past the edge */
+    width: 100%;
+    height: calc(100dvh - 5.5rem);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 0.75rem;
+    position: relative;
+  }
+  .hint {
+    flex: none;
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    text-align: center;
+    color: rgb(var(--gray));
+  }
+
+  .viewport {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    overflow: hidden;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+  }
+  .viewport:active {
+    cursor: grabbing;
+  }
+  .gone {
+    display: none !important;
+  }
+  .tree {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+  }
+  .map {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    z-index: 2;
+    width: clamp(130px, 20vw, 240px);
+    background: rgba(0, 0, 0, 0.88);
+    border: 1px solid #3a4470;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .dot {
+    fill: #56629c;
+  }
+  .dot.capability {
+    fill: #7a88ff;
+  }
+  .dot.robot,
+  .dot.future {
+    fill: #fff;
+  }
+  .map.tracing .dot:not(.on) {
+    opacity: 0.25;
+  }
+  .frame {
+    fill: rgba(255, 255, 255, 0.08);
+    stroke: #fff;
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+  }
+  .zoom {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    gap: 0.35rem;
+  }
+  .zoom button {
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0 0.6rem;
+    font: inherit;
+    font-size: 0.8rem;
+    color: #fff;
+    background: #080b1f;
+    border: 1px solid #3a4470;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .zoom button[aria-pressed='true'] {
+    background: var(--accent-dark);
+    border-color: #7a88ff;
+  }
+  .zoom button:hover,
+  .zoom button:focus-visible {
+    border-color: #fff;
+    outline: none;
+  }
+  .tree svg {
+    position: absolute;
+    inset: 0;
+  }
+  path {
+    fill: none;
+    stroke: #56629c;
+    stroke-width: 1.5;
+    marker-end: url(#arrow);
+    transition: stroke 0.15s ease, opacity 0.15s ease;
+  }
+
+  .era {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid #1c2036;
+    pointer-events: none;
+  }
+  .era span {
+    position: relative;
+    z-index: 1;
+    display: block;
+    padding: 0.35rem 26px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    background: #000;
+  }
+
+  .lane {
+    position: absolute;
+    left: 0;
+    border-top: 1px solid #1c2036;
+  }
+  .lane span {
+    margin-left: 24px;
+    display: inline-block;
+    font-size: 0.7rem;
+    line-height: 22px;
+    color: rgb(var(--gray));
+  }
+
+  .card {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 0 8px;
+    text-align: left;
+    font-family: inherit;
+    color: #fff;
+    background: #080b1f;
+    border: 1px solid #3a4470;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: opacity 0.15s ease, border-color 0.15s ease;
+  }
+  /* Doubled class so this beats the coloured borders below. */
+  .card.card:hover,
+  .card.card:focus-visible {
+    border-color: #fff;
+    outline: none;
+  }
+  .name {
+    font-size: 11.5px; /* px, like the card, so text can't outgrow it */
+    font-weight: 700;
+    line-height: 14px;
+  }
+  .year {
+    font-size: 10px;
+    line-height: 12px;
+    color: rgb(var(--gray));
+  }
+  .card.frontier {
+    border-style: dashed;
+    border-color: #7a88ff;
+  }
+  .card.capability {
+    background: var(--accent-dark);
+    border-color: #7a88ff;
+  }
+  .card.capability .year {
+    color: #c3caff;
+  }
+  .card.unreached {
+    background: #080b1f;
+    border-style: dashed;
+  }
+  .card.robot {
+    border-color: #fff;
+  }
+  .card.future {
+    background: var(--accent);
+    border-color: #fff;
+  }
+  .card.future .year {
+    color: #fff;
+  }
+
+  .tracing .card:not(.on) {
+    opacity: 0.3;
+  }
+  .tracing path:not(.on) {
+    opacity: 0.2;
+  }
+  .tracing path.on {
+    stroke: #7a88ff;
+    marker-end: url(#arrow-on);
+  }
+  #arrow {
+    fill: #56629c;
+  }
+  #arrow-on {
+    fill: #7a88ff;
+  }
+  .card[aria-pressed='true'] {
+    border-color: #fff;
+    box-shadow: 0 0 0 1px #fff;
+  }
+
+  .panel {
+    flex: none;
+    position: relative;
+    width: min(360px, 34vw);
+    overflow-y: auto;
+    padding: 1.1rem 1.25rem;
+    background: #05070f;
+    border: 1px solid #3a4470;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    line-height: 1.55;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) transparent;
+    animation: panel-in 0.2s ease-out;
+  }
+  .panel[hidden] {
+    display: none;
+  }
+  @keyframes panel-in {
+    from {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .panel {
+      animation: none;
+    }
+  }
+  /* Too narrow for two columns: the panel takes the lower half instead. */
+  @media (max-width: 720px) {
+    .stage {
+      flex-direction: column;
+    }
+    .panel {
+      width: 100%;
+      height: 50%;
+    }
+  }
+  .close {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.6rem;
+    width: 2rem;
+    height: 2rem;
+    font: inherit;
+    font-size: 1.2rem;
+    line-height: 1;
+    color: #fff;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .close:hover,
+  .close:focus-visible {
+    border-color: #fff;
+    outline: none;
+  }
+
+  /* Filled in by the script, so its children need :global. */
+  .details :global(.place) {
+    margin: 0 2rem 0.35rem 0;
+    font-size: 0.75rem;
+    color: rgb(var(--gray));
+  }
+  .details :global(h2) {
+    margin: 0 0 0.6rem;
+    font-size: 1.25rem;
+  }
+  .details :global(p) {
+    margin: 0 0 0.5rem;
+  }
+  .details :global(.chips) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 1rem;
+  }
+  .details :global(.chips-label) {
+    width: 100%;
+    color: rgb(var(--gray));
+  }
+  .details :global(.chip) {
+    padding: 0.1rem 0.5rem;
+    font: inherit;
+    font-size: 0.72rem;
+    color: #fff;
+    background: none;
+    border: 1px solid #3a4470;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .details :global(.chip:hover),
+  .details :global(.chip:focus-visible) {
+    border-color: #fff;
+    outline: none;
+  }
+</style>
