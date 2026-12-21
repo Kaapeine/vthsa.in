@@ -1,0 +1,387 @@
+---
+import BaseHead from '../components/BaseHead.astro';
+
+// Standalone page (no BaseLayout): the scene is full-bleed, and leaving out
+// ClientRouter means every visit is a full load, so the script below never has
+// to tear itself down.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <BaseHead title="404: page not found" description="This page does not exist." />
+  </head>
+  <body>
+    <canvas id="globe" aria-hidden="true"></canvas>
+
+    <!-- The script paints these lines onto the globe. They stay in the DOM for
+         screen readers, and show as a flat blue screen without JS or WebGL2. -->
+    <main id="message">
+      <h1>404</h1>
+      <p>There is no page at this address:</p>
+      <p id="path"></p>
+      <p>The link may be old, or the address may have a typo in it.</p>
+    </main>
+
+    <nav aria-label="Leave this page">
+      <a href="/">Home</a>
+    </nav>
+  </body>
+</html>
+
+<script>
+  // The camera sits inside a unit sphere. There is no mesh: one triangle covers
+  // the screen, and the fragment shader intersects each pixel's ray with the
+  // sphere and shades the point it hits.
+
+  const COLS = 40; // characters per line on the globe
+  const TEX_W = 4096; // one message panel: 120° of longitude...
+  const TEX_H = 2048; // ...by 60° of latitude, repeated three times around
+  const CAMERA_BACK = 0.45; // camera distance behind the centre, in radii
+  const MAX_PITCH = 1.4;
+  const SPIN = 0.00007; // idle spin in radians per ms, about 4° a second
+
+  const VERT = `#version 300 es
+in vec2 position;
+void main() { gl_Position = vec4(position, 0.0, 1.0); }`;
+
+  const FRAG = `#version 300 es
+precision highp float;
+
+uniform vec2 uResolution;
+uniform float uFocal;
+uniform float uBack;
+uniform vec2 uLook; // yaw, pitch in radians
+uniform sampler2D uText;
+out vec4 outColor;
+
+const float PI = 3.14159265359;
+
+// Screen-space derivatives jump by a whole number of periods where longitude
+// wraps from PI to -PI. Removing that whole number hides the seam.
+vec2 unwrap(vec2 d) { return vec2(d.x - round(d.x), d.y); }
+
+void main() {
+  vec2 p = (2.0 * gl_FragCoord.xy - uResolution) / uResolution.y;
+
+  float cy = cos(uLook.x), sy = sin(uLook.x);
+  float cp = cos(uLook.y), sp = sin(uLook.y);
+  vec3 forward = vec3(sy * cp, sp, -cy * cp);
+  vec3 right = vec3(cy, 0.0, sy);
+  vec3 up = cross(right, forward);
+
+  vec3 origin = -forward * uBack;
+  vec3 ray = normalize(p.x * right + p.y * up + uFocal * forward);
+
+  // |origin + t * ray| = 1. The origin is inside, so take the positive root.
+  float b = dot(origin, ray);
+  float c = dot(origin, origin) - 1.0;
+  float t = -b + sqrt(b * b - c);
+  vec3 hit = origin + t * ray;
+
+  float lon = atan(hit.x, -hit.z);
+  float lat = asin(clamp(hit.y, -1.0, 1.0));
+
+  // Lines of latitude and longitude every 15 degrees.
+  vec2 grid = vec2(lon, lat) * 12.0 / PI;
+  vec2 width = max(abs(unwrap(dFdx(grid))) + abs(unwrap(dFdy(grid))), 1e-5);
+  vec2 dist = abs(fract(grid - 0.5) - 0.5) / width;
+  vec2 lines = 1.0 - smoothstep(0.4, 1.4, dist);
+  lines *= 1.0 - smoothstep(0.2, 0.6, width); // fade where they bunch up
+  float line = max(lines.x, lines.y);
+
+  vec2 uv = vec2(lon * 1.5 / PI + 0.5, 0.5 - lat * 3.0 / PI);
+  float text = textureGrad(uText, uv, unwrap(dFdx(uv)), unwrap(dFdy(uv))).r;
+
+  // Darken surfaces seen at a grazing angle so the wall reads as curved.
+  float facing = dot(ray, hit);
+  vec3 blue = vec3(0.0, 0.0, 0.667) * mix(0.35, 1.0, smoothstep(0.55, 1.0, facing));
+  vec3 color = mix(blue, vec3(0.45, 0.5, 1.0), line * 0.35);
+  outColor = vec4(mix(color, vec3(1.0), text), 1.0);
+}`;
+
+  function wrap(text: string): string[] {
+    const lines: string[] = [];
+    let line = '';
+    for (const word of text.split(/\s+/)) {
+      if (line && line.length + 1 + word.length > COLS) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = line ? `${line} ${word}` : word;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  // White-on-black mask; the shader supplies the colours.
+  function drawMessage(message: HTMLElement): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    canvas.width = TEX_W;
+    canvas.height = TEX_H;
+    const ctx = canvas.getContext('2d')!;
+    const lineHeight = 132;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, TEX_W, TEX_H);
+    ctx.font = '700 100px "Space Mono", monospace';
+    ctx.textBaseline = 'middle';
+
+    const title = ` ${message.querySelector('h1')!.textContent} `;
+    const blocks = [...message.querySelectorAll('p')].map((p) => wrap(p.textContent ?? ''));
+    const gap = lineHeight * 0.45;
+    const height =
+      lineHeight * (1 + blocks.flat().length) + gap * blocks.length;
+
+    let y = (TEX_H - height) / 2 + lineHeight / 2;
+    const titleWidth = ctx.measureText(title).width;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect((TEX_W - titleWidth) / 2, y - 62, titleWidth, 124);
+    ctx.fillStyle = '#000';
+    ctx.fillText(title, (TEX_W - titleWidth) / 2, y);
+
+    ctx.fillStyle = '#fff';
+    const left = (TEX_W - ctx.measureText('0'.repeat(COLS)).width) / 2;
+    y += lineHeight;
+    for (const block of blocks) {
+      y += gap;
+      for (const line of block) {
+        ctx.fillText(line, left, y);
+        y += lineHeight;
+      }
+    }
+    return canvas;
+  }
+
+  function createProgram(gl: WebGL2RenderingContext): WebGLProgram | null {
+    const program = gl.createProgram();
+    for (const [type, source] of [
+      [gl.VERTEX_SHADER, VERT],
+      [gl.FRAGMENT_SHADER, FRAG],
+    ] as const) {
+      const shader = gl.createShader(type)!;
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error('[404]', gl.getShaderInfoLog(shader));
+        return null;
+      }
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.error('[404]', gl.getProgramInfoLog(program));
+      return null;
+    }
+    return program;
+  }
+
+  async function startScene(canvas: HTMLCanvasElement, message: HTMLElement) {
+    const gl = canvas.getContext('webgl2', { antialias: false });
+    if (!gl || gl.getParameter(gl.MAX_TEXTURE_SIZE) < TEX_W) return;
+    const program = createProgram(gl);
+    if (!program) return;
+    gl.useProgram(program);
+
+    // Canvas text doesn't wait for web fonts, so load the face first.
+    await document.fonts.load('700 100px "Space Mono"').catch(() => {});
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, 'position');
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, drawMessage(message));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    const uResolution = gl.getUniformLocation(program, 'uResolution');
+    const uFocal = gl.getUniformLocation(program, 'uFocal');
+    const uLook = gl.getUniformLocation(program, 'uLook');
+    gl.uniform1f(gl.getUniformLocation(program, 'uBack'), CAMERA_BACK);
+
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let focal = 1;
+    let yaw = 0;
+    let pitch = 0;
+    let yawSpeed = 0; // radians per ms, carried on after a drag is released
+    let pitchSpeed = 0;
+    let dragging: number | null = null;
+    let lastX = 0;
+    let lastY = 0;
+    let lastMove = 0;
+    let lastFrame = 0;
+    let frame = 0;
+
+    const clampPitch = (v: number) => Math.max(-MAX_PITCH, Math.min(MAX_PITCH, v));
+    const requestDraw = () => {
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+
+    function draw(now: number) {
+      frame = 0;
+      const dt = Math.min(now - lastFrame, 50);
+      lastFrame = now;
+
+      const dpr = Math.min(devicePixelRatio, 2);
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      // Always show at least 29° either side of centre and 32° above and below,
+      // which is what it takes to fit the message in any window shape.
+      focal = Math.min(w / h / Math.tan(0.506), 1 / Math.tan(0.559));
+
+      let swayY = 0;
+      if (!reducedMotion.matches) {
+        if (dragging === null) {
+          yaw += (SPIN + yawSpeed) * dt;
+          pitch = clampPitch(pitch + pitchSpeed * dt);
+          const decay = Math.exp(-dt / 350);
+          yawSpeed *= decay;
+          pitchSpeed *= decay;
+        }
+        swayY = Math.sin(now / 4300) * 0.03;
+      }
+
+      gl!.viewport(0, 0, w, h);
+      gl!.uniform2f(uResolution, w, h);
+      gl!.uniform1f(uFocal, focal);
+      gl!.uniform2f(uLook, yaw, pitch + swayY);
+      gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+
+      if (!reducedMotion.matches) requestDraw();
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (dragging !== null || e.button !== 0) return;
+      dragging = e.pointerId;
+      canvas.setPointerCapture(e.pointerId);
+      lastX = e.clientX;
+      lastY = e.clientY;
+      lastMove = e.timeStamp;
+      yawSpeed = pitchSpeed = 0;
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== dragging) return;
+      // Radians per CSS pixel that keep the wall under the pointer.
+      const scale = ((1 + CAMERA_BACK) * 2) / (focal * canvas.clientHeight);
+      const dYaw = -(e.clientX - lastX) * scale;
+      const dPitch = (e.clientY - lastY) * scale;
+      const dt = Math.max(e.timeStamp - lastMove, 1);
+      yaw += dYaw;
+      pitch = clampPitch(pitch + dPitch);
+      yawSpeed = yawSpeed * 0.6 + (dYaw / dt) * 0.4;
+      pitchSpeed = pitchSpeed * 0.6 + (dPitch / dt) * 0.4;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      lastMove = e.timeStamp;
+      requestDraw();
+    });
+
+    const endDrag = (e: PointerEvent) => {
+      if (e.pointerId !== dragging) return;
+      dragging = null;
+      // Held still before letting go: no throw.
+      if (e.timeStamp - lastMove > 80) yawSpeed = pitchSpeed = 0;
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    // Fall back to the flat message if the GPU drops the context.
+    canvas.addEventListener('webglcontextlost', () => {
+      cancelAnimationFrame(frame);
+      document.documentElement.classList.remove('scene');
+    });
+
+    new ResizeObserver(requestDraw).observe(canvas);
+    reducedMotion.addEventListener('change', requestDraw);
+
+    document.documentElement.classList.add('scene');
+    requestDraw();
+  }
+
+  const path = location.pathname;
+  document.getElementById('path')!.textContent =
+    path.length > COLS ? `${path.slice(0, COLS - 3)}...` : path;
+
+  startScene(
+    document.getElementById('globe') as HTMLCanvasElement,
+    document.getElementById('message')!
+  );
+</script>
+
+<style>
+  body {
+    min-height: 100vh;
+    background: #0000aa;
+  }
+
+  #globe {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    visibility: hidden;
+    cursor: grab;
+    touch-action: none;
+  }
+  #globe:active {
+    cursor: grabbing;
+  }
+  :global(.scene) #globe {
+    visibility: visible;
+  }
+
+  main {
+    max-width: 44ch;
+    padding: 15vh 1rem 6rem;
+  }
+  h1 {
+    width: fit-content;
+    margin: 0 auto 1.5rem;
+    padding: 0 1ch;
+    background: #fff;
+    color: #0000aa;
+    font-size: 1em;
+    line-height: 1.5;
+  }
+  /* Painted on the globe now, so hide the flat copy but keep it readable by
+     screen readers. */
+  :global(.scene) main {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  nav {
+    position: fixed;
+    bottom: max(1.25rem, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  nav a {
+    display: block;
+    padding: 0.35rem 1rem;
+    background: #0000aa;
+    border: 1px solid #fff;
+    color: #fff;
+  }
+  nav a:hover,
+  nav a:focus-visible {
+    background: #fff;
+    color: #0000aa;
+    text-decoration: none;
+    outline: none;
+  }
+</style>
