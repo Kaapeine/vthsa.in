@@ -37,23 +37,9 @@ for (const robot of TECHS) {
 }
 const links = [...allLinks(TECHS).map((l) => ({ ...l, via: [] as string[] })), ...shortcuts.values()];
 const paths = linkPaths(links, view);
-// As many algorithm pills as fit on one line under the card, then "+n" for the rest.
-function pillsFor(algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>) {
-  const widthOf = (label: string) => 12 + label.length * 5.3 + 3;
-  const pills: { label: string; index: number | null }[] = [];
-  let used = 0;
-  for (const [index, a] of algorithms.entries()) {
-    const label = a.short ?? a.name;
-    const room = index === algorithms.length - 1 ? CARD_W : CARD_W - 28;
-    if (used + widthOf(label) > room) {
-      pills.push({ label: `+${algorithms.length - index}`, index: null });
-      break;
-    }
-    pills.push({ label, index });
-    used += widthOf(label);
-  }
-  return pills;
-}
+// One pill per algorithm. There are at most three, short enough to fit on one line.
+const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>) =>
+  algorithms.map((a, index) => ({ label: a.short ?? a.name, index }));
 ---
 
 <ToyLayout
@@ -760,13 +746,12 @@ function pillsFor(algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   viewport.addEventListener('click', (e) => {
     // A keyboard click has detail 0 and never follows a drag.
     if (moved && e.detail !== 0) return;
-    // An algorithm pill under an idea opens that algorithm; "+n" opens the idea.
+    // An algorithm pill under an idea opens that algorithm.
     const pill = (e.target as Element).closest<HTMLElement>('.pill');
     if (pill) {
       const idea = pill.closest<HTMLElement>('.pills')!.dataset.for!;
       if (idea !== selected) select(idea);
-      if (pill.dataset.index) showAlgorithm(idea, Number(pill.dataset.index));
-      else showDetails(idea);
+      showAlgorithm(idea, Number(pill.dataset.index));
       return;
     }
     const id = (e.target as Element).closest<HTMLElement>('.card')?.dataset.id ?? null;
