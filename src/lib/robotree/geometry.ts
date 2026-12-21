@@ -1,5 +1,5 @@
 import type { Tech } from './data';
-import type { layout } from './layout';
+import type { layout, Link } from './layout';
 
 export const CARD_W = 210;
 export const CARD_H = 96;
@@ -67,10 +67,6 @@ export function arrange(tree: ReturnType<typeof layout>, visible: Set<string>) {
 
 export type Arrangement = ReturnType<typeof arrange>;
 
-export interface Link {
-  from: string;
-  to: string;
-}
 
 /**
  * SVG path for each link between two shown techs, in the order given; null for

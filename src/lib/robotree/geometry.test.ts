@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { GOAL, TECHS } from './data';
 import { arrange, CARD_H, CARD_W, isTechnique, linkPaths } from './geometry';
-import { history as historyOf, layout, sources } from './layout';
+import { allLinks, layout, subtree } from './layout';
 
 const tree = layout(TECHS);
 const byId = new Map(TECHS.map((t) => [t.id, t]));
-const history = (id: string) => historyOf(id, byId);
+const history = (id: string) => subtree(id, TECHS).nodes;
 
 function expectNoOverlap(visible: Set<string>) {
   const { x, y, width, height } = arrange(tree, visible);
@@ -51,7 +51,7 @@ describe('arrange', () => {
 
   it('draws every link between shown techs, each differently', () => {
     const view = arrange(tree, new Set(TECHS.filter((t) => !isTechnique(t)).map((t) => t.id)));
-    const links = TECHS.flatMap((t) => sources(t).map((from) => ({ from, to: t.id })));
+    const links = allLinks(TECHS);
     const paths = linkPaths(links, view);
     links.forEach((l, i) => expect(paths[i] !== null).toBe(view.x.has(l.from) && view.x.has(l.to)));
     const drawn = paths.filter((d) => d !== null);

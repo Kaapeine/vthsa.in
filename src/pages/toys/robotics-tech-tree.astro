@@ -9,7 +9,7 @@ import {
   isTechnique,
   linkPaths,
 } from '../../lib/robotree/geometry';
-import { layout, sources } from '../../lib/robotree/layout';
+import { allLinks, layout } from '../../lib/robotree/layout';
 
 const tree = layout(TECHS);
 const { placed, lanes, eras } = tree;
@@ -20,7 +20,7 @@ const view = arrange(tree, visible);
 const { laneTops, laneWidth, width, height } = view;
 const left = (id: string) => view.x.get(id) ?? 0;
 const top = (id: string) => view.y.get(id) ?? 0;
-const links = TECHS.flatMap((t) => sources(t).map((from) => ({ from, to: t.id })));
+const links = allLinks(TECHS);
 const paths = linkPaths(links, view);
 ---
 
@@ -153,16 +153,17 @@ const paths = linkPaths(links, view);
 <script>
   import { TECHS } from '../../lib/robotree/data';
   import { arrange, CARD_W, isTechnique, linkPaths } from '../../lib/robotree/geometry';
-  import { history as historyOf, layout } from '../../lib/robotree/layout';
+  import { layout, leadingTo, sourcesMap, subtree, type Subtree } from '../../lib/robotree/layout';
 
-  const STATE_KEY = 'robotree-view-18';
+  const STATE_KEY = 'robotree-view-19';
   const MIN_ZOOM = 1; // any smaller and the cards are hard to read
   const START_ZOOM = 1.3; // card names at about 15px
   const MAX_ZOOM = 2.5;
   const byId = new Map(TECHS.map((t) => [t.id, t]));
   const plan = layout(TECHS);
   const technique = (id: string) => isTechnique(byId.get(id)!);
-  const unlocks = (id: string) => TECHS.filter((t) => t.needs.includes(id)).map((t) => t.id);
+  const into = sourcesMap(TECHS);
+  const unlocks = (id: string) => TECHS.filter((t) => into.get(t.id)!.includes(id) && !t.after?.includes(id)).map((t) => t.id);
 
   const viewport = document.getElementById('viewport')!;
   const tree = document.getElementById('tree')!;
@@ -343,7 +344,19 @@ const paths = linkPaths(links, view);
     animateTo(centredOn(id, view.k));
   }
 
-  const history = (id: string) => historyOf(id, byId);
+  const trees = new Map<string, Subtree>();
+  function tree_(id: string) {
+    if (!trees.has(id)) trees.set(id, subtree(id, TECHS));
+    return trees.get(id)!;
+  }
+  const history = (id: string) => tree_(id).nodes;
+  // The arrows shown when something is open; null shows every arrow between shown cards.
+  function openLinks(): Set<string> | null {
+    if (showAll || (!root && !selected)) return null;
+    const open = new Set(root ? tree_(root).links : []);
+    if (selected && !(root && history(root).has(selected))) for (const l of tree_(selected).links) open.add(l);
+    return open;
+  }
 
   function visibleTechs() {
     if (showAll) return new Set(byId.keys());
@@ -358,7 +371,8 @@ const paths = linkPaths(links, view);
   // Show only `visible`, closed up, keeping the `anchor` card where it is on screen.
   // Returns whether anything changed.
   function rearrange(visible: Set<string>, anchor: string | null): boolean {
-    const key = [...visible].sort().join();
+    const shownLinks = openLinks();
+    const key = [...visible].sort().join() + [...(shownLinks ?? [])].sort().join();
     if (key === shownNow) return false;
     shownNow = key;
     const card = anchor ? cards.get(anchor)! : null;
@@ -401,6 +415,7 @@ const paths = linkPaths(links, view);
     }
     const links = paths.map((p) => ({ from: p.dataset.from!, to: p.dataset.to! }));
     linkPaths(links, next).forEach((d, i) => {
+      if (shownLinks && !shownLinks.has(`${links[i].from}>${links[i].to}`)) d = null;
       paths[i].classList.toggle('gone', d === null);
       if (d !== null) paths[i].setAttribute('d', d);
     });
@@ -453,7 +468,8 @@ const paths = linkPaths(links, view);
         .sort((a, b) => byId.get(a)!.year! - byId.get(b)!.year!);
       details.append(chips('Techniques, oldest first', techniques));
     }
-    if (tech.needs.length) details.append(chips('Directly needs', tech.needs));
+    const direct = into.get(id)!.filter((n) => !tech.after?.includes(n));
+    if (direct.length) details.append(chips('Directly needs', direct));
     if (tech.after?.length) details.append(chips('Came after', tech.after));
     const next = unlocks(id);
     if (next.length) details.append(chips('Unlocks', next));
@@ -483,7 +499,9 @@ const paths = linkPaths(links, view);
     showDetails(id);
     const changed = rearrange(visibleTechs(), anchor);
 
-    const chain = id ? history(id) : new Set<string>();
+    // Inside an open history, trace back along its own arrows only.
+    const trace = !id ? null : !showAll && root && history(root).has(id) ? leadingTo(id, tree_(root)) : tree_(id);
+    const chain = trace?.nodes ?? new Set<string>();
     tree.classList.toggle('tracing', id !== null);
     map.classList.toggle('tracing', id !== null);
     for (const dot of dots) dot.classList.toggle('on', chain.has(dot.dataset.dot!));
@@ -492,7 +510,7 @@ const paths = linkPaths(links, view);
       card.setAttribute('aria-pressed', String(cardId === id));
     }
     for (const path of paths) {
-      path.classList.toggle('on', chain.has(path.dataset.from!) && chain.has(path.dataset.to!));
+      path.classList.toggle('on', !!trace?.links.has(`${path.dataset.from}>${path.dataset.to}`));
     }
 
     // Cards that jump to new places while the view also moves look broken, so when

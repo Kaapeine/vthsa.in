@@ -19,19 +19,103 @@ export function reach(id: string, next: (id: string) => string[]): Set<string> {
   return seen;
 }
 
-/** Everything with an arrow into this tech. */
-export const sources = (t: Tech) => [...(t.after ?? []), ...t.needs];
+export interface Link {
+  from: string;
+  to: string;
+}
+const key = (l: Link) => `${l.from}>${l.to}`;
+
+/** The arrows that lead straight into `t`. */
+function linksInto(t: Tech, techs: Tech[]): Link[] {
+  const into = (froms: string[]) => froms.map((from) => ({ from, to: t.id }));
+  const links = [...into(t.after ?? []), ...into(t.needs), ...into(Object.keys(t.uses ?? {}))];
+  // Each robot's way of reaching a capability.
+  for (const robot of techs) links.push(...into(robot.uses?.[t.id] ?? []));
+  return links;
+}
+
+/** Every arrow in the tree, once each. */
+export function allLinks(techs: Tech[]): Link[] {
+  const seen = new Map<string, Link>();
+  for (const t of techs) for (const l of linksInto(t, techs)) seen.set(key(l), l);
+  return [...seen.values()];
+}
+
+/** Ids with an arrow into each tech. */
+export function sourcesMap(techs: Tech[]): Map<string, string[]> {
+  const map = new Map(techs.map((t) => [t.id, [] as string[]]));
+  for (const l of allLinks(techs)) map.get(l.to)!.push(l.from);
+  return map;
+}
+
+export interface Subtree {
+  nodes: Set<string>;
+  /** Keys of the arrows shown, as `from>to`. */
+  links: Set<string>;
+}
 
 /**
- * `id` and everything it really uses. What came before it is included too, but
- * not the techniques behind that, because it may have worked differently. The
- * goal gets everything.
+ * What it took to reach `id`. A robot shows only its own way to each of its
+ * capabilities, and the robot it grew out of without what that one used. A
+ * capability shows every way anyone reached it, and the milestones before it.
+ * The goal shows everything.
  */
-export function history(id: string, byId: Map<string, Tech>): Set<string> {
-  if (id === GOAL) return reach(id, (i) => sources(byId.get(i)!)).add(id);
-  const used = reach(id, (i) => byId.get(i)!.needs).add(id);
-  for (const earlier of reach(id, (i) => byId.get(i)!.after ?? [])) used.add(earlier);
-  return used;
+export function subtree(id: string, techs: Tech[]): Subtree {
+  const byId = new Map(techs.map((t) => [t.id, t]));
+  const nodes = new Set([id]);
+  const links = new Set<string>();
+  const add = (from: string, to: string) => {
+    links.add(key({ from, to }));
+    const fresh = !nodes.has(from);
+    nodes.add(from);
+    return fresh;
+  };
+  // Techniques bring everything they build on.
+  const technique = (t: string) => {
+    for (const n of byId.get(t)!.needs) if (add(n, t)) technique(n);
+  };
+  const me = byId.get(id)!;
+  if (id === GOAL) {
+    const into = sourcesMap(techs);
+    const walk = (t: string) => {
+      for (const n of into.get(t)!) if (add(n, t)) walk(n);
+    };
+    walk(id);
+  } else if (me.status === 'robot') {
+    for (const n of me.needs) if (add(n, id)) technique(n);
+    for (const [ability, ways] of Object.entries(me.uses ?? {})) {
+      add(ability, id);
+      for (const w of ways) if (add(w, ability)) technique(w);
+    }
+    for (const a of me.after ?? []) add(a, id);
+  } else if (me.status === 'capability') {
+    for (const n of linksInto(me, techs).filter((l) => !me.after?.includes(l.from)))
+      if (add(n.from, id)) technique(n.from);
+    for (let t = me; t.after?.length; t = byId.get(t.after[0])!) add(t.after[0], t.id);
+  } else technique(id);
+  return { nodes, links };
+}
+
+/** Within a subtree, the part that leads to `id`. */
+export function leadingTo(id: string, tree: Subtree): Subtree {
+  const into = new Map<string, string[]>();
+  for (const k of tree.links) {
+    const [from, to] = k.split('>');
+    into.set(to, [...(into.get(to) ?? []), from]);
+  }
+  const nodes = new Set([id]);
+  const links = new Set<string>();
+  const walk = (t: string) => {
+    for (const from of into.get(t) ?? []) {
+      links.add(`${from}>${t}`);
+      if (!nodes.has(from)) {
+        nodes.add(from);
+        walk(from);
+      }
+    }
+  };
+  walk(id);
+  return { nodes, links };
 }
 
 /** The timeline runs in decades from here; anything older shares one column. */
@@ -44,6 +128,8 @@ const FIRST_DECADE = 1960;
  * of rows, and a tech takes the free row nearest its prerequisites.
  */
 export function layout(techs: Tech[]) {
+  const into = sourcesMap(techs);
+  const sources = (t: Tech) => into.get(t.id)!;
   const byId = new Map(techs.map((t) => [t.id, t]));
   const lastDecade = Math.floor(
     Math.max(FIRST_DECADE, ...techs.flatMap((t) => (t.year === undefined ? [] : [t.year]))) / 10,
@@ -81,7 +167,7 @@ export function layout(techs: Tech[]) {
       return need;
     });
   const before = chain(needsOf);
-  const after = chain((t) => techs.filter((o) => sources(o).includes(t.id)));
+  const after = chain((t) => techs.filter((o) => into.get(o.id)!.includes(t.id)));
 
   const widthOf = (era: number) =>
     Math.max(0, ...techs.filter((t) => eraOf(t) === era).map((t) => before(t) + 1));
