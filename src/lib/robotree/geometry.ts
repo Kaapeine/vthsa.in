@@ -3,6 +3,8 @@ import type { layout, Link } from './layout';
 
 export const CARD_W = 210;
 export const CARD_H = 96;
+/** Room under each idea for its row of algorithm pills. */
+export const PILLS_H = 22;
 export const ARROW = 8; // length of an arrowhead
 const COL_W = CARD_W + 40;
 const ROW_GAP = 10;
@@ -49,8 +51,9 @@ export function arrange(tree: ReturnType<typeof layout>, visible: Set<string>) {
     if (!members.length) continue;
     const rows = [...new Set(members.map((p) => p.row))].sort((a, b) => a - b);
     laneTops.set(lane.name, top - LANE_LABEL);
-    for (const p of members) y.set(p.tech.id, top + rows.indexOf(p.row) * (CARD_H + ROW_GAP));
-    top += rows.length * (CARD_H + ROW_GAP);
+    const rowH = CARD_H + ROW_GAP + (isTechnique(members[0].tech) ? PILLS_H : 0);
+    for (const p of members) y.set(p.tech.id, top + rows.indexOf(p.row) * rowH);
+    top += rows.length * rowH;
     if (!isTechnique(members[0].tech)) upperEnd = top;
     top += LANE_GAP;
   }

@@ -91,6 +91,12 @@ describe('robotics tech tree', () => {
     expect(subtree('legged', TECHS).links.has('footplacement>locomotion-2')).toBe(false);
   });
 
+  it('attaches every algorithm list to an idea', () => {
+    const lists = TECHS.filter((t) => t.algorithms?.length);
+    expect(lists.length).toBeGreaterThan(25);
+    for (const t of lists) expect(['robot', 'capability', 'future'].includes(t.status!), t.id).toBe(false);
+  });
+
   it('rejects cycles', () => {
     const base = { lane: 'Control', about: '' } as const;
     expect(() =>

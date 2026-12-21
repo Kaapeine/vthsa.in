@@ -5,7 +5,7 @@
 export const LANES = [
   'Commercial robots',
   'Research robots',
-  'Capabilities',
+  'Abilities',
   'Hardware',
   'Control',
   'Planning',
@@ -68,6 +68,8 @@ export interface Tech {
   /** Where it still breaks down, even though the milestone was reached. */
   stillHard?: string;
   image?: TechImage;
+  /** Ideas only: landmark algorithms, shown under the card. */
+  algorithms?: Algorithm[];
 }
 
 export const GOAL = 'robot';
@@ -267,12 +269,154 @@ const LADDERS: Ladder[] = [
   },
 ];
 
+export interface Algorithm {
+  name: string;
+  /** For the small pill in the tree. */
+  short?: string;
+  year: number;
+  about: string;
+}
+
+// Landmark algorithms of each idea, shown under its card. Keyed by idea id.
+const ALGORITHMS: Record<string, Algorithm[]> = {
+  force: [
+    { name: 'Hybrid position/force control', short: 'Hybrid control', year: 1981, about: 'Marc Raibert and John Craig. Controls force in some directions and position in the others, such as pressing down on a surface while sliding along it.' },
+    { name: 'Impedance control', short: 'Impedance', year: 1985, about: 'Neville Hogan. Instead of a position or a force, the arm is given a stiffness and damping, so it behaves like a spring when something pushes on it.' },
+  ],
+  tactile: [
+    { name: 'Photometric stereo', short: 'Photometric', year: 1980, about: 'Robert Woodham. Photographs of a surface lit from several directions give the slope at every pixel, and from that its shape. GelSight applies it to a soft gel pressed against an object.' },
+  ],
+  feedback: [
+    { name: 'PID control', short: 'PID', year: 1922, about: 'Nicolas Minorsky worked it out from watching helmsmen steer ships. The correction adds a part proportional to the error, its total over time and its rate of change.' },
+  ],
+  compliant: [
+    { name: 'Series elastic actuation', short: 'SEA', year: 1995, about: 'Gill Pratt and Matthew Williamson. A spring sits between motor and load; measuring how far it stretches gives the force, which can then be controlled precisely.' },
+  ],
+  zmp: [
+    { name: 'Zero moment point', short: 'ZMP', year: 1968, about: 'Miomir Vukobratović. Plan the motion so the point where the floor\'s push balances the robot stays inside the area of the feet.' },
+    { name: 'Linear inverted pendulum', short: 'LIPM', year: 1991, about: 'Shuuji Kajita. Treats the robot as a mass on a massless leg held at a fixed height, which turns the balance equations into simple linear ones.' },
+    { name: 'Preview control of the ZMP', short: 'ZMP preview', year: 2003, about: 'Shuuji Kajita and colleagues. Looks ahead at the next footsteps and moves the body early, the way a person leans before stepping.' },
+  ],
+  footplacement: [
+    { name: 'Raibert\'s three-part control', short: 'Raibert hopping', year: 1986, about: 'Control hopping height, body attitude and forward speed separately. Speed comes from where each foot lands.' },
+  ],
+  optimal: [
+    { name: 'Convex model predictive control', short: 'Convex MPC', year: 2018, about: 'Jared Di Carlo and colleagues, for the MIT Cheetah 3. Treats the body as a single block and solves for foot forces over the next half second, many times a second.' },
+  ],
+  deeprl: [
+    { name: 'Proximal policy optimization (PPO)', short: 'PPO', year: 2017, about: 'John Schulman and colleagues. A reinforcement learning method that only lets the policy change a little at each update, which makes training stable.' },
+  ],
+  simtoreal: [
+    { name: 'Domain randomization', short: 'Domain rand.', year: 2017, about: 'Josh Tobin and colleagues. Train in simulation with random colours, lighting and physics, so the real world looks like just another variation.' },
+    { name: 'Learned actuator model', short: 'Actuator net', year: 2019, about: 'Jemin Hwangbo and colleagues, on ANYmal. A small network trained on real motor data stands in for the motors in simulation, so policies trained there work on the robot.' },
+  ],
+  dynamics: [
+    { name: 'Denavit–Hartenberg parameters', short: 'DH parameters', year: 1955, about: 'Jacques Denavit and Richard Hartenberg. Four numbers per joint describe how each link sits relative to the one before, so the hand\'s position follows from the joint angles.' },
+    { name: 'Closed-form inverse kinematics', short: 'Inverse kinematics', year: 1968, about: 'Donald Pieper. For arms whose last three joints meet at one point, the joint angles for a given hand pose can be solved exactly instead of searched for.' },
+  ],
+  estimation: [
+    { name: 'RANSAC', year: 1981, about: 'Martin Fischler and Robert Bolles. Fits a shape, such as a plane, by trying many random small samples and keeping the fit most points agree with. Good for finding shelf walls and boxes in depth images.' },
+  ],
+  hands: [
+    { name: 'Grasp quality metric', short: 'Grasp quality', year: 1992, about: 'Carlo Ferrari and John Canny. Scores a grasp by the smallest push from any direction that would break it.' },
+    { name: 'Dex-Net', year: 2017, about: 'Jeffrey Mahler and colleagues. A network trained on millions of simulated grasps predicts which grasps on a depth image will hold.' },
+  ],
+  imitation: [
+    { name: 'Behaviour cloning', short: 'Cloning', year: 1989, about: 'Dean Pomerleau\'s ALVINN learned to steer a van by copying a human driver. A policy is trained to output what the demonstrator did in each situation.' },
+  ],
+  genpolicy: [
+    { name: 'Action chunking (ACT)', short: 'ACT', year: 2023, about: 'Tony Zhao and colleagues. Predicts a short sequence of actions at once instead of one, which smooths the motion and reduces compounding errors.' },
+    { name: 'Diffusion Policy', year: 2023, about: 'Cheng Chi and colleagues. Generates actions the way image generators make pictures, starting from noise and refining it, so it can represent several good ways of doing a task.' },
+    { name: 'Flow matching for actions', short: 'Flow matching', year: 2024, about: 'Used in π0. Like Diffusion Policy, but learns a direct path from noise to action, which is faster and suits high-rate control.' },
+  ],
+  search: [
+    { name: 'Dijkstra\'s algorithm', short: 'Dijkstra', year: 1959, about: 'Edsger Dijkstra. Finds the cheapest path in a graph by always expanding the closest point not yet settled.' },
+    { name: 'A*', year: 1968, about: 'Peter Hart, Nils Nilsson and Bertram Raphael, for Shakey. Dijkstra\'s algorithm guided by an estimate of the distance still to go.' },
+    { name: 'STRIPS', year: 1971, about: 'Richard Fikes and Nils Nilsson. Each action has preconditions and effects; the planner searches for a chain of actions from the current facts to the goal.' },
+    { name: 'Visibility graph', year: 1979, about: 'Tomás Lozano-Pérez and Michael Wesley. The shortest path around polygon obstacles runs along lines joining corners that can see each other.' },
+  ],
+  tamp: [
+    { name: 'PDDL', year: 1998, about: 'A common language for writing planning problems, so the same problem can be handed to any planner.' },
+    { name: 'Hierarchical planning in the now', short: 'HPN', year: 2011, about: 'Leslie Kaelbling and Tomás Lozano-Pérez. Plans abstractly, commits only to the first step, and fills in the details, including motions, as it goes.' },
+  ],
+  llm: [
+    { name: 'SayCan', year: 2022, about: 'A language model proposes the next step, and a learned value says how likely the robot is to manage it right now. The step with the best combined score is chosen.' },
+    { name: 'Code as Policies', year: 2022, about: 'A language model writes a short program that calls the robot\'s perception and motion functions.' },
+    { name: 'Chain-of-thought prompting', short: 'Chain of thought', year: 2022, about: 'Jason Wei and colleagues. Asking a language model to write out its reasoning step by step makes it much better at multi-step problems.' },
+  ],
+  sampling: [
+    { name: 'Probabilistic roadmap (PRM)', short: 'PRM', year: 1996, about: 'Lydia Kavraki and colleagues. Sample random arm poses that don\'t collide, link nearby ones when the motion between them is clear, then search the resulting graph.' },
+    { name: 'Rapidly-exploring random tree (RRT)', short: 'RRT', year: 1998, about: 'Steven LaValle. Grows a tree from the start towards random points, which makes it spread quickly into unexplored space.' },
+    { name: 'RRT*', year: 2011, about: 'Sertac Karaman and Emilio Frazzoli. Rewires the tree as it grows, so the path keeps improving towards the shortest one.' },
+  ],
+  trajopt: [
+    { name: 'CHOMP', year: 2009, about: 'Nathan Ratliff and colleagues. Starts from a rough path and pushes it away from obstacles and towards smoothness by gradient descent.' },
+    { name: 'TrajOpt', year: 2013, about: 'John Schulman and colleagues. Solves a sequence of simpler optimization problems, with collision checks along the whole motion, not just at points.' },
+  ],
+  filters: [
+    { name: 'EKF localization', short: 'EKF', year: 1991, about: 'John Leonard and Hugh Durrant-Whyte. A Kalman filter, linearised at each step, tracks the pose by matching sensed features to known landmarks.' },
+    { name: 'Monte Carlo localization', short: 'MCL', year: 1999, about: 'Frank Dellaert, Dieter Fox, Wolfram Burgard and Sebastian Thrun. A particle filter: thousands of guesses of the pose, kept or dropped by how well they explain the sensor readings.' },
+  ],
+  slam: [
+    { name: 'EKF-SLAM', year: 1986, about: 'Randall Smith, Matthew Self and Peter Cheeseman. One Kalman filter estimates the robot and every landmark together, including how their errors are related.' },
+    { name: 'Iterative closest point (ICP)', short: 'ICP', year: 1992, about: 'Paul Besl and Neil McKay. Aligns two scans by repeatedly pairing each point with its nearest neighbour and moving one scan to fit.' },
+    { name: 'TSDF fusion', short: 'TSDF', year: 1996, about: 'Brian Curless and Marc Levoy. Each small cube of space stores the distance to the nearest surface, averaged over many depth images, which gives clean surfaces.' },
+    { name: 'Graph SLAM', year: 1997, about: 'Feng Lu and Evangelos Milios. Poses are points in a graph, each scan match is a constraint between two of them, and the whole graph is optimised at once.' },
+    { name: 'FastSLAM', year: 2002, about: 'Michael Montemerlo and colleagues. Each particle carries its own guess of the path and its own small map, which scales to many landmarks.' },
+    { name: 'PTAM', year: 2007, about: 'Georg Klein and David Murray. Tracks the camera and builds the map in two separate threads, so a single camera can do SLAM in real time.' },
+    { name: 'GMapping', year: 2007, about: 'Giorgio Grisetti, Cyrill Stachniss and Wolfram Burgard. A particle filter where each particle builds its own occupancy grid. For years the standard way to map a floor with a laser.' },
+    { name: 'KinectFusion', year: 2011, about: 'Richard Newcombe and colleagues. Uses ICP to track a moving depth camera and TSDF fusion to build the room, both in real time on a GPU.' },
+    { name: 'ORB-SLAM', year: 2015, about: 'Raúl Mur-Artal and colleagues. A complete visual SLAM system with fast features, relocalisation and loop closing.' },
+  ],
+  learnedslam: [
+    { name: 'DROID-SLAM', year: 2021, about: 'Zachary Teed and Jia Deng. A network predicts how pixels move between frames, and geometric optimisation turns that into poses and depth.' },
+  ],
+  occgrid: [
+    { name: 'Occupancy grid', year: 1985, about: 'Hans Moravec and Alberto Elfes. Each square of a grid stores the probability that it is blocked, updated with every reading.' },
+  ],
+  recon3d: [
+    { name: 'Neural radiance fields (NeRF)', short: 'NeRF', year: 2020, about: 'Ben Mildenhall and colleagues. A network learns the colour and density at every point in space from photos, then renders new views.' },
+    { name: '3D Gaussian splatting', short: 'Gaussian splats', year: 2023, about: 'Bernhard Kerbl and colleagues. The scene is millions of small coloured blobs, fitted to the photos, which renders much faster than NeRF.' },
+    { name: 'DUSt3R', year: 2024, about: 'Shuzhe Wang and colleagues. A network predicts 3D points straight from a pair of photos, without knowing the camera.' },
+  ],
+  features: [
+    { name: 'SIFT', year: 1999, about: 'David Lowe. Finds distinctive points and describes each by the pattern of edges around it, so they can be matched despite changes in size, angle and lighting.' },
+  ],
+  detect: [
+    { name: 'R-CNN', year: 2014, about: 'Ross Girshick and colleagues. Proposes candidate boxes, then a network decides what, if anything, is in each one.' },
+    { name: 'YOLO', year: 2016, about: 'Joseph Redmon and colleagues. Predicts every box and label in a single pass over the image, fast enough for video.' },
+    { name: 'Mask R-CNN', year: 2017, about: 'Kaiming He and colleagues. Adds an outline of each object to the box and label.' },
+  ],
+  pretrained: [
+    { name: 'CLIP', year: 2021, about: 'Alec Radford and colleagues. Learns to match images with their captions from the web, so it can recognise things described in words.' },
+  ],
+  openworld: [
+    { name: 'Segment Anything', short: 'SAM', year: 2023, about: 'Alexander Kirillov and colleagues. Outlines whatever is clicked or boxed, trained on over a billion masks.' },
+    { name: 'Grounding DINO', year: 2023, about: 'Shilong Liu and colleagues. Draws boxes around whatever a phrase describes.' },
+  ],
+  tracking: [
+    { name: 'Hungarian algorithm', short: 'Hungarian', year: 1955, about: 'Harold Kuhn. Finds the best one-to-one pairing, here between the objects tracked so far and the new detections.' },
+    { name: 'SORT', year: 2016, about: 'Alex Bewley and colleagues. A Kalman filter per object plus the Hungarian algorithm: simple, and fast enough to track in real time.' },
+  ],
+  forecast: [
+    { name: 'MultiPath', year: 2019, about: 'Yuning Chai and colleagues at Waymo. Predicts several possible futures for each road user, each with a probability.' },
+    { name: 'VectorNet', year: 2020, about: 'Jiyang Gao and colleagues at Waymo. Represents lanes and road users as lines and lets a graph network relate them.' },
+  ],
+  vlm: [
+    { name: 'PaLM-E', year: 2023, about: 'Danny Driess and colleagues. Feeds camera images and robot state into a language model as if they were words.' },
+  ],
+  vla: [
+    { name: 'RT-2', year: 2023, about: 'Anthony Brohan and colleagues. A vision-language model fine-tuned to output robot actions as text tokens.' },
+    { name: 'Co-training on web and robot data', short: 'Web co-training', year: 2023, about: 'Training on internet images and text alongside robot demonstrations, as in RT-2, lets a policy handle objects it never saw a robot touch.' },
+  ],
+};
+
 // Milestone ids are the ladder's id and a number from 1, such as 'mapping-2'.
 const CAPABILITIES: Tech[] = LADDERS.flatMap(({ id, name, question, about, milestones }) =>
   milestones.map((m, i) => ({
     ...m,
     id: `${id}-${i + 1}`,
-    lane: 'Capabilities' as const,
+    lane: 'Abilities' as const,
     track: name,
     after: i > 0 ? [`${id}-${i}`] : [],
     status: 'capability' as const,
@@ -446,3 +590,5 @@ export const TECHS: Tech[] = [
   ...ROBOTS,
   { id: GOAL, name: 'General-purpose robot', needs: LADDERS.map((l) => `${l.id}-${l.milestones.length}`), status: 'future', about: 'Ask for a job in plain language and it does it, in a place it has never seen.' },
 ];
+
+for (const t of TECHS) t.algorithms = ALGORITHMS[t.id];

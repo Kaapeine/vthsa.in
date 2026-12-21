@@ -6,7 +6,6 @@ import {
   ARROW,
   CARD_H,
   CARD_W,
-  isTechnique,
   linkPaths,
 } from '../../lib/robotree/geometry';
 import { allLinks, layout } from '../../lib/robotree/layout';
@@ -14,14 +13,46 @@ import { allLinks, layout } from '../../lib/robotree/layout';
 const tree = layout(TECHS);
 const { placed, lanes, eras } = tree;
 
-// First paint: robots and capabilities only. The script reveals techniques.
-const visible = new Set(TECHS.filter((t) => !isTechnique(t)).map((t) => t.id));
+// First paint: robots only. Abilities and ideas are layers to switch on.
+const visible = new Set(TECHS.filter((t) => t.status === 'robot').map((t) => t.id));
 const view = arrange(tree, visible);
 const { laneTops, laneWidth, width, height } = view;
 const left = (id: string) => view.x.get(id) ?? 0;
 const top = (id: string) => view.y.get(id) ?? 0;
-const links = allLinks(TECHS);
+// With abilities hidden, a robot's ideas point straight at it: a shortcut for each
+// idea it used to reach an ability, listing the abilities it stands in for.
+const real = new Set(allLinks(TECHS).map((l) => `${l.from}>${l.to}`));
+const shortcuts = new Map<string, { from: string; to: string; via: string[] }>();
+for (const robot of TECHS) {
+  for (const [ability, ideas] of Object.entries(robot.uses ?? {})) {
+    for (const from of ideas) {
+      const key = `${from}>${robot.id}`;
+      if (real.has(key)) continue;
+      const s = shortcuts.get(key) ?? { from, to: robot.id, via: [] };
+      s.via.push(ability);
+      shortcuts.set(key, s);
+    }
+  }
+}
+const links = [...allLinks(TECHS).map((l) => ({ ...l, via: [] as string[] })), ...shortcuts.values()];
 const paths = linkPaths(links, view);
+// As many algorithm pills as fit on one line under the card, then "+n" for the rest.
+function pillsFor(algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>) {
+  const widthOf = (label: string) => 12 + label.length * 5.3 + 3;
+  const pills: { label: string; index: number | null }[] = [];
+  let used = 0;
+  for (const [index, a] of algorithms.entries()) {
+    const label = a.short ?? a.name;
+    const room = index === algorithms.length - 1 ? CARD_W : CARD_W - 28;
+    if (used + widthOf(label) > room) {
+      pills.push({ label: `+${algorithms.length - index}`, index: null });
+      break;
+    }
+    pills.push({ label, index });
+    used += widthOf(label);
+  }
+  return pills;
+}
 ---
 
 <ToyLayout
@@ -34,9 +65,11 @@ const paths = linkPaths(links, view);
     <div class="stage">
     <div class="viewport" id="viewport">
       <div class="zoom" id="zoom" role="group" aria-label="Zoom">
-        <button type="button" id="all" aria-pressed="false">All techniques</button>
+        <button type="button" id="abilities" aria-pressed="false">Abilities</button>
+        <button type="button" id="all" aria-pressed="false">Ideas</button>
         <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
         <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
+        <button type="button" data-zoom="fit">Fit</button>
         <button type="button" data-zoom="reset">Reset</button>
       </div>
       <svg
@@ -105,6 +138,7 @@ const paths = linkPaths(links, view);
               d={paths[i] ?? ''}
               data-from={l.from}
               data-to={l.to}
+              data-via={l.via.length ? l.via.join(' ') : undefined}
             />
           ))}
         </svg>
@@ -134,6 +168,25 @@ const paths = linkPaths(links, view);
             </button>
           ))
         }
+        {
+          placed.flatMap(({ tech }) =>
+            tech.algorithms
+              ? [
+                  <div
+                    class:list={['pills', { gone: !visible.has(tech.id) }]}
+                    data-for={tech.id}
+                    style={`left:${left(tech.id)}px;top:${top(tech.id) + CARD_H + 4}px`}
+                  >
+                    {pillsFor(tech.algorithms).map(({ label, index }) => (
+                      <button type="button" class="pill" data-index={index}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>,
+                ]
+              : [],
+          )
+        }
       </div>
       </div>
     </div>
@@ -145,18 +198,19 @@ const paths = linkPaths(links, view);
     </div>
 
     <p class="hint">
-      Scroll to move through time, drag to move anywhere, click a robot or capability to see what it took. Dashed means not solved yet.
+      Scroll to move through time, drag to move anywhere, click a robot to see what it took. The Abilities and Ideas buttons add the rest of the tree. Dashed means not solved yet.
     </p>
   </div>
 </ToyLayout>
 
 <script>
   import { TECHS } from '../../lib/robotree/data';
-  import { arrange, CARD_W, isTechnique, linkPaths } from '../../lib/robotree/geometry';
+  import { arrange, CARD_H, CARD_W, isTechnique, linkPaths } from '../../lib/robotree/geometry';
   import { layout, leadingTo, sourcesMap, subtree, type Subtree } from '../../lib/robotree/layout';
 
-  const STATE_KEY = 'robotree-view-19';
-  const MIN_ZOOM = 1; // any smaller and the cards are hard to read
+  const STATE_KEY = 'robotree-view-21';
+  const MIN_ZOOM = 0.1; // as far out as the buttons go; cards are unreadable well before
+  const READABLE_ZOOM = 1; // automatic framing never goes below this
   const START_ZOOM = 1.3; // card names at about 15px
   const MAX_ZOOM = 2.5;
   const byId = new Map(TECHS.map((t) => [t.id, t]));
@@ -172,6 +226,9 @@ const paths = linkPaths(links, view);
   const cards = new Map(
     [...tree.querySelectorAll<HTMLButtonElement>('.card')].map((c) => [c.dataset.id!, c]),
   );
+  const pillRows = new Map(
+    [...tree.querySelectorAll<HTMLElement>('.pills')].map((p) => [p.dataset.for!, p]),
+  );
   const map = document.getElementById('map') as unknown as SVGSVGElement;
   const frame = document.getElementById('frame')!;
   const dots = [...map.querySelectorAll<SVGRectElement>('.dot')];
@@ -180,13 +237,18 @@ const paths = linkPaths(links, view);
   const lanes = [...tree.querySelectorAll<HTMLElement>('.lane')];
   const linkLayer = tree.querySelector('svg')!;
   const allButton = document.getElementById('all')!;
+  const abilitiesButton = document.getElementById('abilities')!;
   let selected: string | null = null;
   // The robot or capability whose history is open. Stays put while looking at
   // the cards inside it.
   let root: string | null = null;
   // The histories to step back through, after opening an earlier robot from a later one's.
   let trail: string[] = [];
-  let showAll = false;
+  let showIdeas = false;
+  let showAbilities = false;
+  // Robots always show; abilities (and the goal) and ideas are layers.
+  const inLayers = (id: string) =>
+    byId.get(id)!.status === 'robot' || (technique(id) ? showIdeas : showAbilities);
   let overview: { x: number; y: number; k: number } | null = null; // to go back to
 
   function el(tag: string, className: string, text: string) {
@@ -227,7 +289,7 @@ const paths = linkPaths(links, view);
       chip.type = 'button';
       chip.addEventListener('click', () => {
         select(id);
-        if (showAll || technique(id)) reveal(id);
+        if (showIdeas || technique(id)) reveal(id);
       });
       row.append(chip);
     }
@@ -352,15 +414,14 @@ const paths = linkPaths(links, view);
   const history = (id: string) => tree_(id).nodes;
   // The arrows shown when something is open; null shows every arrow between shown cards.
   function openLinks(): Set<string> | null {
-    if (showAll || (!root && !selected)) return null;
+    if (showIdeas || (!root && !selected)) return null;
     const open = new Set(root ? tree_(root).links : []);
     if (selected && !(root && history(root).has(selected))) for (const l of tree_(selected).links) open.add(l);
     return open;
   }
 
   function visibleTechs() {
-    if (showAll) return new Set(byId.keys());
-    if (!root && !selected) return new Set([...byId.keys()].filter((id) => !technique(id)));
+    if (showIdeas || (!root && !selected)) return new Set([...byId.keys()].filter(inLayers));
     const open = root ? history(root) : new Set<string>();
     if (selected && !open.has(selected)) for (const id of history(selected)) open.add(id);
     return open;
@@ -393,6 +454,12 @@ const paths = linkPaths(links, view);
       c.style.left = `${x.get(id)}px`;
       c.style.top = `${y.get(id)}px`;
     }
+    for (const [id, row] of pillRows) {
+      row.classList.toggle('gone', !visible.has(id));
+      if (!visible.has(id)) continue;
+      row.style.left = `${x.get(id)}px`;
+      row.style.top = `${y.get(id)! + CARD_H + 4}px`;
+    }
     for (const dot of dots) {
       const id = dot.dataset.dot!;
       dot.classList.toggle('gone', !visible.has(id));
@@ -415,7 +482,9 @@ const paths = linkPaths(links, view);
     }
     const links = paths.map((p) => ({ from: p.dataset.from!, to: p.dataset.to! }));
     linkPaths(links, next).forEach((d, i) => {
-      if (shownLinks && !shownLinks.has(`${links[i].from}>${links[i].to}`)) d = null;
+      const via = paths[i].dataset.via?.split(' ');
+      // A shortcut shows only while every ability it stands in for is hidden.
+      if (via ? via.some((a) => visible.has(a)) : shownLinks && !shownLinks.has(`${links[i].from}>${links[i].to}`)) d = null;
       paths[i].classList.toggle('gone', d === null);
       if (d !== null) paths[i].setAttribute('d', d);
     });
@@ -435,7 +504,7 @@ const paths = linkPaths(links, view);
     const h = viewport.clientHeight;
     const left = Math.min(...[...history(id)].map((i) => cards.get(i)!.offsetLeft));
     const right = cards.get(id)!.offsetLeft + CARD_W;
-    const k = clamp(Math.min(w / (right - left + 140), h / treeH), MIN_ZOOM, START_ZOOM);
+    const k = clamp(Math.min(w / (right - left + 140), h / treeH), READABLE_ZOOM, START_ZOOM);
     const fits = (right - left + 140) * k <= w;
     return {
       x: fits ? (w - (left + right) * k) / 2 : w - 70 - right * k,
@@ -445,8 +514,24 @@ const paths = linkPaths(links, view);
   }
 
   // The side panel. It narrows the viewport, so fill it before framing anything.
+  // An algorithm's own panel. `algorithm` is its index in the idea's list.
+  let algorithm: number | null = null;
+  function showAlgorithm(id: string, index: number) {
+    const tech = byId.get(id)!;
+    const a = tech.algorithms![index];
+    algorithm = index;
+    details.replaceChildren(
+      el('p', 'place', `Algorithm · ${tech.name} · ${a.year}`),
+      el('h2', '', a.name),
+      el('p', '', a.about),
+      chips('Idea', [id]),
+    );
+    details.scrollTop = 0;
+  }
+
   function showDetails(id: string | null) {
     panel.hidden = id === null;
+    algorithm = null;
     if (!id) return;
     const tech = byId.get(id)!;
     const place = [tech.track ?? tech.type ?? tech.lane, tech.year ?? 'Not yet'].filter(Boolean).join(' · ');
@@ -457,6 +542,17 @@ const paths = linkPaths(links, view);
       el('p', '', tech.about),
       ...(tech.story ?? []).map((text) => el('p', '', text)),
     );
+    if (tech.algorithms) {
+      const row = el('div', 'chips', '');
+      row.append(el('span', 'chips-label', 'Algorithms'));
+      tech.algorithms.forEach((a, i) => {
+        const open = el('button', 'chip algo-chip', a.name) as HTMLButtonElement;
+        open.type = 'button';
+        open.addEventListener('click', () => showAlgorithm(id, i));
+        row.append(open);
+      });
+      details.append(row);
+    }
     if (tech.stillHard) {
       const hard = el('p', 'hard', '');
       hard.append(el('strong', '', 'Still hard: '), tech.stillHard);
@@ -466,7 +562,7 @@ const paths = linkPaths(links, view);
       const techniques = [...history(id)]
         .filter(technique)
         .sort((a, b) => byId.get(a)!.year! - byId.get(b)!.year!);
-      details.append(chips('Techniques, oldest first', techniques));
+      details.append(chips('Ideas, oldest first', techniques));
     }
     const direct = into.get(id)!.filter((n) => !tech.after?.includes(n));
     if (direct.length) details.append(chips('Directly needs', direct));
@@ -482,7 +578,7 @@ const paths = linkPaths(links, view);
     const wasOpen = root !== null;
     const anchor = id ?? root; // stays put on screen while the rest rearranges
     const previous = view;
-    const inside = !showAll && id !== null && root !== null && history(root).has(id);
+    const inside = !showIdeas && id !== null && root !== null && history(root).has(id);
     if (!id) {
       root = null;
       trail = [];
@@ -500,7 +596,7 @@ const paths = linkPaths(links, view);
     const changed = rearrange(visibleTechs(), anchor);
 
     // Inside an open history, trace back along its own arrows only.
-    const trace = !id ? null : !showAll && root && history(root).has(id) ? leadingTo(id, tree_(root)) : tree_(id);
+    const trace = !id ? null : !showIdeas && root && history(root).has(id) ? leadingTo(id, tree_(root)) : tree_(id);
     const chain = trace?.nodes ?? new Set<string>();
     tree.classList.toggle('tracing', id !== null);
     map.classList.toggle('tracing', id !== null);
@@ -509,15 +605,18 @@ const paths = linkPaths(links, view);
       card.classList.toggle('on', chain.has(cardId));
       card.setAttribute('aria-pressed', String(cardId === id));
     }
+    for (const [forId, row] of pillRows) row.classList.toggle('on', chain.has(forId));
     for (const path of paths) {
-      path.classList.toggle('on', !!trace?.links.has(`${path.dataset.from}>${path.dataset.to}`));
+      const { from, to, via } = path.dataset;
+      const on = via ? !!trace && trace.nodes.has(from!) && trace.nodes.has(to!) : !!trace?.links.has(`${from}>${to}`);
+      path.classList.toggle('on', on);
     }
 
     // Cards that jump to new places while the view also moves look broken, so when
     // the cards change, go straight there and fade the new picture in.
     const go = changed ? setView : animateTo;
     if (move && changed) tree.animate([{ opacity: 0 }, { opacity: 1 }], 220);
-    if (move && !showAll) {
+    if (move && !showIdeas) {
       if (id && id === root) {
         if (!wasOpen) overview = previous;
         go(framing(id));
@@ -527,7 +626,7 @@ const paths = linkPaths(links, view);
       }
     }
     // The panel may have pushed the clicked card out of view.
-    if (move && id && (showAll || id !== root)) {
+    if (move && id && (showIdeas || id !== root)) {
       const right = view.x + (cards.get(id)!.offsetLeft + CARD_W) * view.k;
       if (right > viewport.clientWidth) reveal(id);
     }
@@ -537,6 +636,7 @@ const paths = linkPaths(links, view);
   // One step out: from a card inside a history to the history itself, then to
   // the later robot it was opened from, if any, then to the overview.
   function back() {
+    if (algorithm !== null && selected) return showDetails(selected);
     if (selected !== root) return select(root);
     const rest = trail.slice(0, -1);
     select(trail.at(-1) ?? null);
@@ -588,15 +688,30 @@ const paths = linkPaths(links, view);
     e.stopPropagation(); // not a click on the tree, so keep the selection
     const action = (e.target as Element).closest<HTMLElement>('[data-zoom]')?.dataset.zoom;
     if (!action) return;
-    if (action === 'reset') return animateTo(root && !showAll ? framing(root) : homeView());
+    if (action === 'fit') {
+      // The whole of what's shown, centred, with a little room around it.
+      const k = clamp(
+        Math.min(viewport.clientWidth / (treeW + 40), viewport.clientHeight / (treeH + 40)),
+        MIN_ZOOM,
+        MAX_ZOOM,
+      );
+      return animateTo({ x: (viewport.clientWidth - treeW * k) / 2, y: (viewport.clientHeight - treeH * k) / 2, k });
+    }
+    if (action === 'reset') return animateTo(root && !showIdeas ? framing(root) : homeView());
     animateTo(
       zoomed(viewport.clientWidth / 2, viewport.clientHeight / 2, action === 'in' ? 1.4 : 1 / 1.4),
     );
   });
 
+  abilitiesButton.addEventListener('click', () => {
+    showAbilities = !showAbilities;
+    abilitiesButton.setAttribute('aria-pressed', String(showAbilities));
+    select(selected);
+  });
+
   allButton.addEventListener('click', () => {
-    showAll = !showAll;
-    allButton.setAttribute('aria-pressed', String(showAll));
+    showIdeas = !showIdeas;
+    allButton.setAttribute('aria-pressed', String(showIdeas));
     select(selected);
   });
 
@@ -633,6 +748,15 @@ const paths = linkPaths(links, view);
   viewport.addEventListener('click', (e) => {
     // A keyboard click has detail 0 and never follows a drag.
     if (moved && e.detail !== 0) return;
+    // An algorithm pill under an idea opens that algorithm; "+n" opens the idea.
+    const pill = (e.target as Element).closest<HTMLElement>('.pill');
+    if (pill) {
+      const idea = pill.closest<HTMLElement>('.pills')!.dataset.for!;
+      if (idea !== selected) select(idea);
+      if (pill.dataset.index) showAlgorithm(idea, Number(pill.dataset.index));
+      else showDetails(idea);
+      return;
+    }
     const id = (e.target as Element).closest<HTMLElement>('.card')?.dataset.id ?? null;
     if (id === null || id === selected) back();
     else select(id);
@@ -645,20 +769,23 @@ const paths = linkPaths(links, view);
   // beginning of the timeline.
   window.addEventListener('pagehide', () => {
     try {
-      sessionStorage.setItem(STATE_KEY, JSON.stringify({ view, selected, root, showAll }));
+      sessionStorage.setItem(STATE_KEY, JSON.stringify({ view, selected, root, showIdeas, showAbilities }));
     } catch {}
   });
   let saved: {
     view: typeof view;
     selected: string | null;
     root: string | null;
-    showAll: boolean;
+    showIdeas: boolean;
+    showAbilities: boolean;
   } | null = null;
   try {
     saved = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? 'null');
   } catch {}
-  showAll = saved?.showAll ?? false;
-  allButton.setAttribute('aria-pressed', String(showAll));
+  showIdeas = saved?.showIdeas ?? false;
+  allButton.setAttribute('aria-pressed', String(showIdeas));
+  showAbilities = saved?.showAbilities ?? false;
+  abilitiesButton.setAttribute('aria-pressed', String(showAbilities));
   if (saved?.root && byId.has(saved.root)) root = saved.root;
   select(saved?.selected && byId.has(saved.selected) ? saved.selected : null, false);
   setView(saved?.view ?? homeView());
@@ -858,6 +985,36 @@ const paths = linkPaths(links, view);
     flex-direction: column;
     padding: 6px 8px;
     background: linear-gradient(90deg, rgb(8 11 31 / 0.92) 35%, rgb(8 11 31 / 0.35));
+  }
+  .pills {
+    position: absolute;
+    width: var(--card-w);
+    display: flex;
+    gap: 3px;
+    overflow: hidden;
+    transition: opacity 0.15s ease;
+  }
+  .pill {
+    flex: none;
+    height: 16px;
+    padding: 0 5px;
+    font-family: inherit;
+    font-size: 9px;
+    line-height: 14px;
+    color: #dfe3ff;
+    background: #141a40;
+    border: 1px solid #3a4470;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .pill:hover,
+  .pill:focus-visible {
+    color: #fff;
+    border-color: #fff;
+    outline: none;
+  }
+  .tracing .pills:not(.on) {
+    opacity: 0.3;
   }
   .kind {
     margin-top: auto;

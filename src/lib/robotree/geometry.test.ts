@@ -32,6 +32,7 @@ describe('arrange', () => {
   it('never overlaps cards, whatever is shown', () => {
     expectNoOverlap(new Set(TECHS.map((t) => t.id)));
     expectNoOverlap(new Set(TECHS.filter((t) => !isTechnique(t)).map((t) => t.id)));
+    expectNoOverlap(new Set(TECHS.filter((t) => t.status === 'robot').map((t) => t.id)));
     for (const t of TECHS) expectNoOverlap(history(t.id));
   });
 
