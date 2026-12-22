@@ -315,6 +315,9 @@ const ALGORITHMS: Record<string, Algorithm[]> = {
   genpolicy: [
     { name: 'Diffusion Policy', year: 2023, about: 'Cheng Chi and colleagues. Generates actions the way image generators make pictures, starting from noise and refining it, so it can represent several good ways of doing a task.' },
   ],
+  markers: [
+    { name: 'Perspective-n-Point (PnP)', short: 'PnP', year: 1841, about: 'Given points whose real positions are known and where they appear in the picture, finds where the camera is and which way it points. A square marker\'s four corners are enough. Johann Grunert solved it for three points in 1841; Martin Fischler and Robert Bolles gave the general problem its name in 1981.' },
+  ],
   search: [
     { name: 'Dijkstra\'s algorithm', short: 'Dijkstra', year: 1959, about: 'Edsger Dijkstra. Finds the cheapest path in a graph by always expanding the closest point not yet settled.' },
     { name: 'A*', year: 1968, about: 'Peter Hart, Nils Nilsson and Bertram Raphael, for Shakey. Dijkstra\'s algorithm guided by an estimate of the distance still to go.' },
