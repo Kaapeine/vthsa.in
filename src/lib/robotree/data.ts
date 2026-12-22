@@ -475,7 +475,7 @@ export const TECHS: Tech[] = [
       'As long as h never overestimates, the route it finds is guaranteed to be the cheapest. Straight-line distance is a common choice for h, because no route can be shorter than that.',
       'Peter Hart, Nils Nilsson and Bertram Raphael invented A* for Shakey and published it in 1968, after the most prestigious journals of the day had rejected the paper. The Curiosity rover on Mars uses a descendant of it.',
     ],
-    image: { src: '/robotree/astar.gif', width: 210, height: 210, alt: 'Animation of A* spreading across a grid from one corner and finding a path around an obstacle to the other.', caption: 'A* finding its way around an obstacle.', credit: 'Subh83', license: 'CC BY 3.0', source: 'https://commons.wikimedia.org/wiki/File:Astar_progress_animation.gif' },
+    image: { src: '/robotree/astar.gif', thumb: '/robotree/thumbs/search.webp', width: 210, height: 210, alt: 'Animation of A* spreading across a grid from one corner and finding a path around an obstacle to the other.', caption: 'A* finding its way around an obstacle.', credit: 'Subh83', license: 'CC BY 3.0', source: 'https://commons.wikimedia.org/wiki/File:Astar_progress_animation.gif' },
   },
   { id: 'sampling', name: 'Sampling-based planning', lane: 'Planning', year: 1996, needs: ['search', 'dynamics'], about: 'PRM and RRT find paths for arms with many joints by sampling random configurations instead of mapping every obstacle.' },
   { id: 'trajopt', name: 'Trajectory optimization', lane: 'Planning', year: 2009, needs: ['optimal', 'dynamics'], about: 'Improves a whole motion at once, trading off smoothness, effort and distance from obstacles. The date is that of CHOMP.' },
