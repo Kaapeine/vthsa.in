@@ -1,0 +1,256 @@
+---
+// The site's design system, for reuse elsewhere. This page loads only
+// public/design.css (not global.css), so it doubles as a test of that file.
+// Colour values and the full stylesheet are read from the file itself, and each
+// example is rendered from the same string that is shown as its code.
+import { readFileSync } from 'node:fs';
+import { SITE_TITLE } from '../consts';
+
+export const prerender = true;
+
+const css = readFileSync('public/design.css', 'utf8');
+const token = (name: string) => css.match(new RegExp(`--ff-${name}: ([^;]+);`))?.[1] ?? 'missing';
+
+const colours = [
+  ['bg', 'Page background. Always black.'],
+  ['text', 'Anything meant to be read: body text, titles, links in lists.'],
+  ['muted', 'Secondary text: dates, descriptions, section headings.'],
+  ['accent', 'Highlights: hover underlines, active borders, tags, main buttons.'],
+  ['accent-dark', 'Quiet borders: the main panel and menus.'],
+  ['line', 'Card borders at rest.'],
+  ['line-strong', 'Button and filter borders at rest.'],
+  ['panel', 'Main panel, see-through so the background shows behind it.'],
+].map(([name, use]) => ({ name, use, value: token(name) }));
+
+const types = [
+  ['h1', '3.052em', '1.8em'], ['h2', '2.441em', '1.4em'], ['h3', '1.953em', '1.2em'], ['h4', '1.563em', '1.05em'], ['h5', '1.25em', '1.25em'],
+];
+
+const setup = `<link rel="stylesheet" href="https://vthsa.in/design.css" />`;
+const layout = `<div class="ff-page">
+  <canvas class="ff-backdrop" id="bg"></canvas>
+  <div class="ff-panel">
+    <header class="ff-header">...</header>
+    <main class="ff-content">...</main>
+  </div>
+</div>`;
+const flow = `<canvas class="ff-backdrop" id="bg"></canvas>
+<script src="https://vthsa.in/flow-field.js"></script>
+<script>
+  const flow = flowField(document.getElementById('bg'));
+  // flow.stop() pauses it, flow.start() resumes it
+</script>`;
+
+const pieces = [
+  { name: 'Header and menu', note: 'Site name on the left, links on the right. The + opens a small menu.', html: `<header class="ff-header">
+  <div class="ff-site-title"><a href="#pieces">Site name</a> <small>/ <a href="#pieces">Section</a></small></div>
+  <nav class="ff-nav">
+    <a href="#pieces">Writing</a>
+    <a href="#pieces">Projects</a>
+    <details class="ff-menu">
+      <summary aria-label="More">+</summary>
+      <div class="ff-menu-items"><a href="#pieces">Music</a><a href="#pieces">Toys</a></div>
+    </details>
+  </nav>
+</header>` },
+  { name: 'Breadcrumb bar', note: 'Replaces the header on full-screen pages such as the toys.', html: `<nav class="ff-crumbs" aria-label="Breadcrumb">
+  <a href="#pieces">Site name</a>
+  <a href="#pieces">Toys</a>
+  <span aria-current="page">Timer</span>
+</nav>` },
+  { name: 'Section heading and text', note: 'Small, uppercase and grey-blue, so the content stays louder than its label.', html: `<h2 class="ff-section-heading">Recents</h2>
+<p>Body text is white. <a class="ff-link" href="#pieces">Links in lists</a> are white too, and get a blue underline on hover.</p>
+<p class="ff-muted">Secondary text is grey-blue.</p>` },
+  { name: 'List of items', note: 'Type, title, date. Only the title is underlined on hover.', html: `<ul class="ff-list">
+  <li><a class="ff-row" href="#pieces">
+    <span>Writing</span><span class="ff-row-sep">/</span>
+    <span class="ff-row-title">A post title</span><span class="ff-row-date">12 Dec 2026</span>
+  </a></li>
+  <li><a class="ff-row" href="#pieces">
+    <span>Toy</span><span class="ff-row-sep">/</span>
+    <span class="ff-row-title">Something to play with</span><span class="ff-row-date">3 Dec 2026</span>
+  </a></li>
+</ul>` },
+  { name: 'Card', note: 'A thin border that turns blue on hover. No shadow, no fill.', html: `<a class="ff-card" href="#pieces">
+  <img src="/blog-og.png" alt="" />
+  <span class="ff-card-body">
+    <span class="ff-card-title">Project name</span>
+    <span class="ff-card-desc">One or two lines on what it does.</span>
+    <span class="ff-card-meta"><span>2026</span><span class="ff-tag">web</span><span class="ff-tag">audio</span></span>
+  </span>
+</a>` },
+  { name: 'Filters', note: 'Small pills. The selected one fills with blue.', html: `<button class="ff-filter" aria-pressed="true">books</button>
+<button class="ff-filter" aria-pressed="false">papers</button>
+<button class="ff-filter" aria-pressed="false">talks</button>` },
+  { name: 'Buttons', note: 'One filled button per screen, for the main action.', html: `<button class="ff-btn ff-btn-primary">Start</button>
+<button class="ff-btn">Reset</button>
+<button class="ff-btn" disabled>Unavailable</button>` },
+  { name: 'Quote', note: '', html: `<blockquote>Something worth repeating.</blockquote>` },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design · {SITE_TITLE}</title>
+    <meta name="description" content="The Flow Field design system: colours, type, layout, components and a single stylesheet to reuse." />
+    <link rel="canonical" href="https://vthsa.in/design" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/design.css" />
+  </head>
+  <body>
+    <div class="ff-page">
+      <div class="ff-panel">
+        <header class="ff-header">
+          <div class="ff-site-title"><a href="/">{SITE_TITLE}</a> <small>/ <a href="/design">Design</a></small></div>
+          <nav class="ff-nav" aria-label="On this page">
+            <a href="#colours">Colours</a><a href="#type">Type</a><a href="#layout">Layout</a><a href="#pieces">Pieces</a><a href="#rules">Rules</a>
+          </nav>
+        </header>
+
+        <main class="ff-content">
+          <h1 class="top">Design</h1>
+          <p>The look of this site, collected so it can be reused. Black background, one monospace font, one electric blue, thin borders, and almost no decoration. The writing and the toys supply the personality.</p>
+
+          <h2 class="ff-section-heading" id="use">Use it</h2>
+          <p>On a website, load the stylesheet and use the classes below:</p>
+          <div class="code"><pre><code>{setup}</code></pre></div>
+          <p>With an AI tool, give it the address of this page and ask it to follow the design. Every value is written out as text, and the <a class="ff-link inline" href="#css">whole stylesheet</a> is at the bottom.</p>
+
+          <h2 class="ff-section-heading" id="colours">Colours</h2>
+          <ul class="ff-list">
+            {colours.map((c) => (
+              <li class="swatch">
+                <span class="chip" style={`background: ${c.value}`}></span>
+                <span><b>{c.value}</b><br /><code>--ff-{c.name}</code></span>
+                <span class="ff-muted">{c.use}</span>
+              </li>
+            ))}
+          </ul>
+
+          <h2 class="ff-section-heading" id="type">Type</h2>
+          <p>Space Mono for everything, in regular, bold and italic. Body text scales with the window from 13.5px to 18px, with a line height of 1.7. Headings use a line height of 1.2.</p>
+          {types.map(([tag, wide, phone]) => {
+            const Tag = tag as 'h3';
+            return (
+              <div class="type-row">
+                <Tag class="specimen" role="presentation">Flow field</Tag>
+                <span class="ff-muted">{tag}: {wide}, or {phone} at 720px and below</span>
+              </div>
+            );
+          })}
+
+          <h2 class="ff-section-heading" id="layout">Layout</h2>
+          <p>Pages sit in one bordered panel, 80% of the window wide and starting 5% from the top. The panel stays still and its content scrolls inside it, with a thin blue scrollbar. This page uses it.</p>
+          <ul class="ff-list facts">
+            <li><b>Phones, 720px and below:</b> the panel fills the screen and loses its border.</li>
+            <li><b>Side padding:</b> 6% of the window, at least 1rem and at most 5rem.</li>
+            <li><b>Gaps:</b> 0.75rem between list items, 2rem above a section heading.</li>
+            <li><b>Corners:</b> 6px on menus, 8px on cards and images, 10px on the panel, fully round on buttons and filters.</li>
+            <li><b>Motion:</b> colour and border changes only, over 0.15 to 0.2 seconds.</li>
+          </ul>
+          <div class="code"><pre><code>{layout}</code></pre></div>
+
+          <h2 class="ff-section-heading" id="pieces">Pieces</h2>
+          {pieces.map((p) => (
+            <section class="piece">
+              <h3 class="piece-name">{p.name}</h3>
+              {p.note && <p class="ff-muted">{p.note}</p>}
+              <div class="demo" set:html={p.html} />
+              <div class="code"><pre><code>{p.html}</code></pre></div>
+            </section>
+          ))}
+
+          <section class="piece">
+            <h3 class="piece-name">Flow field background</h3>
+            <p class="ff-muted">Blue particles drifting along a moving field, behind the panel. Off until someone turns it on.</p>
+            <canvas class="flow-demo" id="flow-demo" aria-label="Flow field background demo"></canvas>
+            <button class="ff-btn" id="flow-btn" aria-pressed="false">Play</button>
+            <div class="code"><pre><code>{flow}</code></pre></div>
+          </section>
+
+          <h2 class="ff-section-heading" id="rules">Rules</h2>
+          <ul class="ff-list facts">
+            <li><b>Blue is for highlights.</b> Text people need to read is white, or grey-blue if it is secondary.</li>
+            <li><b>Blue is the only accent on site pages.</b> A toy can bring its own colours inside its own area.</li>
+            <li><b>Separate things with space or a thin border,</b> not with fills, shadows or gradients.</li>
+            <li><b>Show what is clickable on hover</b> with a 2px blue underline for text and a blue border for boxes.</li>
+            <li><b>Keep the background black</b> and don't add a light version. Nothing here was designed for one.</li>
+            <li><b>Use one font.</b> Make differences with size, weight and colour.</li>
+          </ul>
+
+          <h2 class="ff-section-heading" id="css">The whole stylesheet</h2>
+          <p><a class="ff-link inline" href="/design.css">Open design.css</a></p>
+          <details>
+            <summary>Show it here</summary>
+            <div class="code"><pre><code>{css}</code></pre></div>
+          </details>
+        </main>
+      </div>
+    </div>
+
+    <script is:inline src="/flow-field.js"></script>
+    <script>
+      declare global {
+        interface Window { flowField(canvas: HTMLCanvasElement, options?: { count?: number }): { start(): void; stop(): void } }
+      }
+
+      for (const box of document.querySelectorAll<HTMLElement>('.code')) {
+        const btn = document.createElement('button');
+        btn.className = 'ff-filter copy';
+        btn.textContent = 'Copy';
+        btn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(box.querySelector('code')!.textContent ?? '');
+            btn.textContent = 'Copied';
+          } catch {
+            btn.textContent = 'Select the text to copy it';
+          }
+          setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+        });
+        box.append(btn);
+      }
+
+      const flowBtn = document.getElementById('flow-btn') as HTMLButtonElement;
+      let flow: { start(): void; stop(): void } | null = null;
+      let playing = false;
+      flowBtn.addEventListener('click', () => {
+        playing = !playing;
+        if (!playing) flow?.stop();
+        else if (flow) flow.start();
+        else flow = window.flowField(document.getElementById('flow-demo') as HTMLCanvasElement, { count: 200 });
+        flowBtn.textContent = playing ? 'Pause' : 'Play';
+        flowBtn.setAttribute('aria-pressed', String(playing));
+      });
+    </script>
+  </body>
+</html>
+
+<style>
+  /* Only for presenting this page; not part of the design system. */
+  .top { margin-top: 1rem; }
+  .ff-content { padding-bottom: 5rem; }
+  .ff-content > .ff-section-heading { margin-top: 3.5rem; }
+  .inline { text-decoration: underline 2px var(--ff-accent); text-underline-offset: 4px; }
+  .swatch { display: grid; grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1.3fr); gap: 1rem; align-items: center; font-size: 0.85em; line-height: 1.5; }
+  .chip { height: 3rem; border: 1px solid var(--ff-line-strong); border-radius: var(--ff-radius); }
+  .type-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1.5rem; padding: 0.6rem 0; border-top: 1px solid var(--ff-line); }
+  .type-row .specimen { margin: 0; }
+  .type-row span { font-size: 0.78em; }
+  .facts { margin-bottom: 1.5rem; }
+  .piece { margin: 1.5rem 0 3rem; }
+  .piece-name { font-size: 1.25em; margin-bottom: 0.25rem; }
+  .demo { padding: 1.25rem; border: 1px dashed var(--ff-line-strong); border-radius: var(--ff-radius); margin-bottom: 0.75rem; }
+  .code { position: relative; margin-bottom: 1rem; }
+  .code pre { font-size: 0.75em; line-height: 1.6; padding: 1.25em; padding-top: 3.2em; }
+  .code :global(.copy) { position: absolute; top: 0.6rem; right: 0.6rem; background: #000; }
+  .flow-demo { display: block; width: 100%; height: 260px; background: #0f0f0f; border: 1px solid var(--ff-line); border-radius: var(--ff-radius); margin-bottom: 0.75rem; }
+  .flow-demo ~ .code { margin-top: 0.75rem; }
+  details summary { cursor: pointer; margin-bottom: 0.75rem; }
+  @media (max-width: 720px) {
+    .swatch { grid-template-columns: 3rem minmax(0, 1fr); }
+    .swatch > :last-child { grid-column: 2; }
+  }
+</style>
