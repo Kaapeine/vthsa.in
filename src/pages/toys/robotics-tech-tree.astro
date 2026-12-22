@@ -6,16 +6,18 @@ import {
   ARROW,
   CARD_H,
   CARD_W,
+  isLong,
   isTechnique,
   linkPaths,
 } from '../../lib/robotree/geometry';
 import { allLinks, layout } from '../../lib/robotree/layout';
+import { iconFor, legend, stripeFor } from '../../lib/robotree/icons';
 
 const tree = layout(TECHS);
 const { placed, lanes, eras } = tree;
 
-// First paint: robots and abilities. Ideas are a layer to switch on.
-const visible = new Set(TECHS.filter((t) => !isTechnique(t)).map((t) => t.id));
+// First paint: the whole tree.
+const visible = new Set(TECHS.map((t) => t.id));
 const view = arrange(tree, visible);
 const { laneTops, laneWidth, width, height } = view;
 const left = (id: string) => view.x.get(id) ?? 0;
@@ -52,8 +54,6 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     <div class="stage">
     <div class="viewport" id="viewport">
       <div class="zoom" id="zoom" role="group" aria-label="Zoom">
-        <button type="button" id="abilities" aria-pressed="true">Abilities</button>
-        <button type="button" id="all" aria-pressed="false">Ideas</button>
         <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
         <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
         <button type="button" data-zoom="fit" aria-pressed="false">Fit</button>
@@ -121,7 +121,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
           </defs>
           {links.map((l, i) => (
             <path
-              class:list={['link', { gone: !paths[i] }]}
+              class:list={['link', { gone: !paths[i], long: !!paths[i] && isLong(links[i], view) }]}
               d={paths[i] ?? ''}
               data-from={l.from}
               data-to={l.to}
@@ -140,7 +140,8 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
               ]}
               data-id={tech.id}
               aria-pressed="false"
-              style={`left:${left(tech.id)}px;top:${top(tech.id)}px`}
+              style={`left:${left(tech.id)}px;top:${top(tech.id)}px` +
+                (stripeFor(tech) ? `;--stripe:${stripeFor(tech)}` : '')}
             >
               <span class="pic">
                 {tech.image?.thumb && (
@@ -149,7 +150,10 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
               </span>
               <span class="text">
                 <span class="name">{tech.name}</span>
-                <span class="kind">{tech.track ?? tech.type ?? tech.lane ?? 'The goal'}</span>
+                <span class="kind">
+                  {iconFor(tech) && <span class="icon" set:html={iconFor(tech)} />}
+                  {tech.track ?? tech.type ?? tech.lane ?? 'The goal'}
+                </span>
                 <span class="year">{tech.year ?? 'Not yet'}</span>
               </span>
             </button>
@@ -184,21 +188,29 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     </aside>
     </div>
 
+    <ul class="legend" aria-label="Key">
+      {legend.ideas.map(([name, color]) => (
+        <li><span class="swatch" style={`border-color:${color}`} />{name}</li>
+      ))}
+      {legend.robots.map(({ name, icon }) => (
+        <li><span class="icon" set:html={icon} />{name}</li>
+      ))}
+    </ul>
     <p class="hint">
-      Scroll to move through time, drag to move anywhere, click a robot to see what it took. The Abilities and Ideas buttons add the rest of the tree. Dashed means not solved yet.
+      Scroll to move through time, drag to move anywhere, click a robot to see what it took. Dashed means not solved yet.
     </p>
   </div>
 </ToyLayout>
 
 <script>
   import { TECHS } from '../../lib/robotree/data';
-  import { arrange, CARD_H, CARD_W, isTechnique, linkPaths } from '../../lib/robotree/geometry';
+  import { arrange, CARD_H, CARD_W, isLong, isTechnique, linkPaths } from '../../lib/robotree/geometry';
   import { layout, leadingTo, sourcesMap, subtree, type Subtree } from '../../lib/robotree/layout';
 
-  const STATE_KEY = 'robotree-view-24';
+  const STATE_KEY = 'robotree-view-26';
   const MIN_ZOOM = 0.1; // as far out as the buttons go; cards are unreadable well before
   const READABLE_ZOOM = 1; // automatic framing never goes below this
-  const START_ZOOM = 1.3; // card names at about 15px
+  const START_ZOOM = 1.3 / 1.4; // one zoom-button step out from 1.3; card names at about 11px
   const MAX_ZOOM = 2.5;
   const byId = new Map(TECHS.map((t) => [t.id, t]));
   const plan = layout(TECHS);
@@ -223,26 +235,12 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   const eras = [...tree.querySelectorAll<HTMLElement>('.era')];
   const lanes = [...tree.querySelectorAll<HTMLElement>('.lane')];
   const linkLayer = tree.querySelector('svg')!;
-  const allButton = document.getElementById('all')!;
-  const abilitiesButton = document.getElementById('abilities')!;
   let selected: string | null = null;
   // The robot or capability whose history is open. Stays put while looking at
   // the cards inside it.
   let root: string | null = null;
   // The histories to step back through, after opening an earlier robot from a later one's.
   let trail: string[] = [];
-  // Robots always show; abilities (and the goal) and ideas are layers of the whole
-  // tree. A robot's history shows everything it took, and hides the buttons.
-  const layers = { ideas: false, abilities: true };
-  const everything = { ideas: true, abilities: true };
-  const shown = () => (root ? everything : layers);
-  const inLayers = (id: string) =>
-    byId.get(id)!.status === 'robot' || (technique(id) ? shown().ideas : shown().abilities);
-  function syncButtons() {
-    allButton.setAttribute('aria-pressed', String(shown().ideas));
-    abilitiesButton.setAttribute('aria-pressed', String(shown().abilities));
-    allButton.hidden = abilitiesButton.hidden = root !== null;
-  }
   let overview: { x: number; y: number; k: number } | null = null; // to go back to
   let fitFrom: { x: number; y: number; k: number } | null = null; // the view before Fit
 
@@ -416,8 +414,8 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   }
 
   function visibleTechs() {
-    if (!root && !selected) return new Set([...byId.keys()].filter(inLayers));
-    const open = new Set(root ? [...history(root)].filter(inLayers) : []);
+    if (!root && !selected) return new Set(byId.keys());
+    const open = new Set(root ? history(root) : []);
     if (selected && !open.has(selected)) for (const id of history(selected)) open.add(id);
     return open;
   }
@@ -482,6 +480,8 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
       if (via ? via.some((a) => visible.has(a)) : shownLinks && !shownLinks.has(`${links[i].from}>${links[i].to}`)) d = null;
       paths[i].classList.toggle('gone', d === null);
       if (d !== null) paths[i].setAttribute('d', d);
+      // Long arrows are faint, so the eye follows the short ones.
+      paths[i].classList.toggle('long', d !== null && isLong(links[i], next));
     });
     // May be out of bounds; select() eases it back in.
     if (!card || !before || !visible.has(anchor!)) return true;
@@ -574,7 +574,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     const wasOpen = root !== null;
     const anchor = id ?? root; // stays put on screen while the rest rearranges
     const previous = view;
-    const inside = id !== null && root !== null && history(root).has(id) && inLayers(id);
+    const inside = id !== null && root !== null && history(root).has(id);
     if (!id) {
       root = null;
       trail = [];
@@ -587,7 +587,6 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
       trail = [];
     } // Any other card inside an open history only shows its details.
     selected = id;
-    syncButtons();
     stopAnimation();
     showDetails(id);
     const changed = rearrange(visibleTechs(), anchor);
@@ -710,16 +709,6 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     );
   });
 
-  abilitiesButton.addEventListener('click', () => {
-    layers.abilities = !layers.abilities;
-    select(selected);
-  });
-
-  allButton.addEventListener('click', () => {
-    layers.ideas = !layers.ideas;
-    select(selected);
-  });
-
   document.getElementById('close')!.addEventListener('click', back);
 
   // Click or drag on the overview map to move there.
@@ -773,19 +762,17 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   // beginning of the timeline.
   window.addEventListener('pagehide', () => {
     try {
-      sessionStorage.setItem(STATE_KEY, JSON.stringify({ view, selected, root, layers }));
+      sessionStorage.setItem(STATE_KEY, JSON.stringify({ view, selected, root }));
     } catch {}
   });
   let saved: {
     view: typeof view;
     selected: string | null;
     root: string | null;
-    layers: typeof layers;
   } | null = null;
   try {
     saved = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? 'null');
   } catch {}
-  if (saved?.layers) Object.assign(layers, saved.layers);
   if (saved?.root && byId.has(saved.root)) root = saved.root;
   select(saved?.selected && byId.has(saved.selected) ? saved.selected : null, false);
   setView(saved?.view ?? homeView());
@@ -1022,6 +1009,11 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* An idea's category, as the colour of its whole border. */
+  .card.card[style*='--stripe'] {
+    border-width: 2px;
+    border-color: var(--stripe);
+  }
   /* Doubled class so this beats the coloured borders below. */
   .card.card:hover,
   .card.card:focus-visible {
@@ -1038,6 +1030,38 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     font-size: 10px;
     line-height: 12px;
     color: #c3caff;
+  }
+  .kind {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .icon {
+    display: inline-flex;
+    flex: none;
+  }
+  .legend {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 16px;
+    margin: 8px 0 4px;
+    padding: 0;
+    list-style: none;
+    font-size: 0.75rem;
+    color: rgb(var(--gray));
+  }
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 14px;
+    height: 10px;
+    border: 2px solid;
+    border-radius: 3px;
   }
   .card.frontier {
     border-style: dashed;
@@ -1068,7 +1092,11 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   .tracing path:not(.on) {
     opacity: 0.2;
   }
+  .link.long {
+    opacity: 0.25;
+  }
   .tracing path.on {
+    opacity: 1;
     stroke: #7a88ff;
     marker-end: url(#arrow-on);
   }

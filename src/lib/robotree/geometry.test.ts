@@ -39,8 +39,7 @@ describe('arrange', () => {
   it('closes up rows with nothing in them', () => {
     const all = arrange(tree, new Set(TECHS.map((t) => t.id)));
     const arm = arrange(tree, history('arm'));
-    expect(arm.height).toBeLessThan(all.height / 3);
-    expect(arm.laneTops.has('Perception')).toBe(false);
+    expect(arm.height).toBeLessThan(all.height / 2);
   });
 
   it('gives a quiet decade one column, and drops decades outside the history', () => {

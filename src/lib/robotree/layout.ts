@@ -1,4 +1,11 @@
-import { GOAL, LANES, type Tech } from './data';
+import { GOAL, type Tech } from './data';
+
+/**
+ * The bands of rows, top to bottom. There is just one: robots, abilities and
+ * ideas share the rows, packed tight. (The goal has no lane and sits apart.)
+ */
+export const BANDS = [''] as const;
+export const bandOf = (t: Tech) => (t.lane ? '' : undefined);
 
 export interface Placed {
   tech: Tech;
@@ -124,8 +131,8 @@ const FIRST_DECADE = 1960;
 /**
  * Columns follow the timeline. Each decade is as wide as it needs to be, and
  * a tech sits in the one nearest its year that is still right of everything it
- * needs. Techs without a year (not reached yet) come last. Each lane gets a band
- * of rows, and a tech takes the free row nearest its prerequisites.
+ * needs. Techs without a year (not reached yet) come last. Each band gets its own
+ * rows, and a tech takes the free row nearest its prerequisites.
  */
 export function layout(techs: Tech[]) {
   const into = sourcesMap(techs);
@@ -214,33 +221,96 @@ export function layout(techs: Tech[]) {
   }
 
   const placed = new Map<string, Placed>();
-  const lanes: { name: string; row: number; rows: number }[] = [];
+  const links = allLinks(techs);
+
+  /**
+   * Sweep the columns left to right and back, a few times. Each pass orders a
+   * column's cards by the average row of everything linked to them, either way,
+   * then gives each card the row nearest that average that still leaves room for
+   * the cards above and below. Linked cards end up close, and arrows cross less.
+   * Passes can undo each other's gains, so the best arrangement seen is kept.
+   */
+  function untangle(members: Tech[], rows: number, top: number) {
+    const inBand = new Set(members.map((t) => t.id));
+    const neighbours = new Map(members.map((t) => [t.id, [] as string[]]));
+    for (const l of links) {
+      if (!inBand.has(l.from) || !inBand.has(l.to)) continue;
+      neighbours.get(l.from)!.push(l.to);
+      neighbours.get(l.to)!.push(l.from);
+    }
+    const byCol = new Map<number, Tech[]>();
+    for (const t of members) byCol.set(cols.get(t.id)!, [...(byCol.get(cols.get(t.id)!) ?? []), t]);
+    const order = [...byCol.keys()].sort((a, b) => a - b);
+    const rowOf = (id: string) => placed.get(id)!.row;
+    const inside = links.filter((l) => inBand.has(l.from) && inBand.has(l.to));
+    // How many pairs of arrows cross, taking each arrow as a straight line.
+    const crossings = () => {
+      const at = (l: Link, col: number) => {
+        const [c1, c2] = [cols.get(l.from)!, cols.get(l.to)!];
+        return rowOf(l.from) + ((rowOf(l.to) - rowOf(l.from)) * (col - c1)) / (c2 - c1);
+      };
+      let count = 0;
+      inside.forEach((a, i) => {
+        for (const b of inside.slice(i + 1)) {
+          const lo = Math.max(cols.get(a.from)!, cols.get(b.from)!);
+          const hi = Math.min(cols.get(a.to)!, cols.get(b.to)!);
+          if (lo < hi && (at(a, lo) - at(b, lo)) * (at(a, hi) - at(b, hi)) < 0) count++;
+        }
+      });
+      return count;
+    };
+    let best = { score: crossings(), rows: new Map(members.map((t) => [t.id, rowOf(t.id)])) };
+    for (let sweep = 0; sweep < 24; sweep++) {
+      for (const col of sweep % 2 ? [...order].reverse() : order) {
+        const group = byCol.get(col)!;
+        const want = new Map(
+          group.map((t) => {
+            const near = neighbours.get(t.id)!;
+            return [t.id, near.length ? near.reduce((sum, n) => sum + rowOf(n), 0) / near.length : rowOf(t.id)];
+          }),
+        );
+        group.sort((a, b) => want.get(a.id)! - want.get(b.id)!);
+        let free = top;
+        group.forEach((t, i) => {
+          const last = top + rows - (group.length - i); // leaves a row for each card below
+          const row = Math.max(free, Math.min(Math.round(want.get(t.id)!), last));
+          placed.get(t.id)!.row = row;
+          free = row + 1;
+        });
+      }
+      const score = crossings();
+      if (score < best.score) best = { score, rows: new Map(members.map((t) => [t.id, rowOf(t.id)])) };
+    }
+    for (const [id, row] of best.rows) placed.get(id)!.row = row;
+  }
+
+  const lanes:{ name: string; row: number; rows: number }[] = [];
   let top = 0;
-  for (const name of LANES) {
+  for (const name of BANDS) {
     const members = techs
-      .filter((t) => t.lane === name)
+      .filter((t) => bandOf(t) === name)
       .sort((a, b) => cols.get(a.id)! - cols.get(b.id)!);
     const perCol = new Map<number, number>();
     for (const t of members) {
       const col = cols.get(t.id)!;
       perCol.set(col, (perCol.get(col) ?? 0) + 1);
     }
-    const tracks = [...new Set(techs.flatMap((t) => (t.lane === name && t.track ? [t.track] : [])))];
-    const rows = Math.max(1, tracks.length, ...perCol.values());
+    const rows = Math.max(1, ...perCol.values());
     const taken = new Set<string>();
     for (const tech of members) {
       const col = cols.get(tech.id)!;
       const parents = sources(tech).flatMap((id) => {
         const p = placed.get(id);
-        return p && p.tech.lane === name ? [p.row] : [];
+        return p && bandOf(p.tech) === name ? [p.row] : [];
       });
       const want = parents.length ? parents.reduce((a, b) => a + b) / parents.length : top;
-      const row = tech.track ? top + tracks.indexOf(tech.track) : Array.from({ length: rows }, (_, i) => top + i)
+      const row = Array.from({ length: rows }, (_, i) => top + i)
         .filter((r) => !taken.has(`${col},${r}`))
         .sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
       taken.add(`${col},${row}`);
       placed.set(tech.id, { tech, col, row });
     }
+    untangle(members, rows, top);
     lanes.push({ name, row: top, rows });
     top += rows;
   }

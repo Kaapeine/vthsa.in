@@ -1,5 +1,5 @@
 import type { Tech } from './data';
-import type { layout, Link } from './layout';
+import { bandOf, type layout, type Link } from './layout';
 
 export const CARD_W = 210;
 export const CARD_H = 96;
@@ -45,16 +45,16 @@ export function arrange(tree: ReturnType<typeof layout>, visible: Set<string>) {
   const y = new Map<string, number>();
   const laneTops = new Map<string, number>();
   let top = PAD_TOP;
-  let upperEnd = PAD_TOP + CARD_H + ROW_GAP; // bottom of the robot and capability rows
+  let upperEnd = PAD_TOP + CARD_H + ROW_GAP; // bottom of the rows
   for (const lane of tree.lanes) {
-    const members = shown.filter((p) => p.tech.lane === lane.name);
+    const members = shown.filter((p) => bandOf(p.tech) === lane.name);
     if (!members.length) continue;
     const rows = [...new Set(members.map((p) => p.row))].sort((a, b) => a - b);
     laneTops.set(lane.name, top - LANE_LABEL);
-    const rowH = CARD_H + ROW_GAP + (isTechnique(members[0].tech) ? PILLS_H : 0);
+    const rowH = CARD_H + ROW_GAP + (members.some((p) => isTechnique(p.tech)) ? PILLS_H : 0);
     for (const p of members) y.set(p.tech.id, top + rows.indexOf(p.row) * rowH);
     top += rows.length * rowH;
-    if (!isTechnique(members[0].tech)) upperEnd = top;
+    upperEnd = top;
     top += LANE_GAP;
   }
   // The goal has no lane: centre it on the robot and capability rows.
@@ -69,6 +69,12 @@ export function arrange(tree: ReturnType<typeof layout>, visible: Set<string>) {
 }
 
 export type Arrangement = ReturnType<typeof arrange>;
+
+/** In the whole tree, arrows that cross more columns than this are left out. */
+export const LONGEST_ARROW = 4;
+/** Whether an arrow between two shown techs crosses more than LONGEST_ARROW columns. */
+export const isLong = (link: Link, { x }: Pick<Arrangement, 'x'>) =>
+  (x.get(link.to)! - x.get(link.from)!) / COL_W > LONGEST_ARROW;
 
 
 /**
