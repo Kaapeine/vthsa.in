@@ -185,7 +185,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     </div>
 
     <p class="hint">
-      Scroll to move through time, drag to move anywhere, click a robot to see what it took. The Abilities and Ideas buttons show or hide those cards, in the whole tree or in a robot's history. Dashed means not solved yet.
+      Scroll to move through time, drag to move anywhere, click a robot to see what it took. The Abilities and Ideas buttons add the rest of the tree. Dashed means not solved yet.
     </p>
   </div>
 </ToyLayout>
@@ -195,7 +195,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   import { arrange, CARD_H, CARD_W, isTechnique, linkPaths } from '../../lib/robotree/geometry';
   import { layout, leadingTo, sourcesMap, subtree, type Subtree } from '../../lib/robotree/layout';
 
-  const STATE_KEY = 'robotree-view-23';
+  const STATE_KEY = 'robotree-view-24';
   const MIN_ZOOM = 0.1; // as far out as the buttons go; cards are unreadable well before
   const READABLE_ZOOM = 1; // automatic framing never goes below this
   const START_ZOOM = 1.3; // card names at about 15px
@@ -231,15 +231,17 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   let root: string | null = null;
   // The histories to step back through, after opening an earlier robot from a later one's.
   let trail: string[] = [];
-  // Robots always show; abilities (and the goal) and ideas are layers. The whole
-  // tree and a robot's history each keep their own: a history starts with both.
-  const layers = { tree: { ideas: false, abilities: true }, history: { ideas: true, abilities: true } };
-  const shown = () => (root ? layers.history : layers.tree);
+  // Robots always show; abilities (and the goal) and ideas are layers of the whole
+  // tree. A robot's history shows everything it took, and hides the buttons.
+  const layers = { ideas: false, abilities: true };
+  const everything = { ideas: true, abilities: true };
+  const shown = () => (root ? everything : layers);
   const inLayers = (id: string) =>
     byId.get(id)!.status === 'robot' || (technique(id) ? shown().ideas : shown().abilities);
   function syncButtons() {
     allButton.setAttribute('aria-pressed', String(shown().ideas));
     abilitiesButton.setAttribute('aria-pressed', String(shown().abilities));
+    allButton.hidden = abilitiesButton.hidden = root !== null;
   }
   let overview: { x: number; y: number; k: number } | null = null; // to go back to
   let fitFrom: { x: number; y: number; k: number } | null = null; // the view before Fit
@@ -709,12 +711,12 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   });
 
   abilitiesButton.addEventListener('click', () => {
-    shown().abilities = !shown().abilities;
+    layers.abilities = !layers.abilities;
     select(selected);
   });
 
   allButton.addEventListener('click', () => {
-    shown().ideas = !shown().ideas;
+    layers.ideas = !layers.ideas;
     select(selected);
   });
 
