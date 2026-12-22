@@ -185,7 +185,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     </div>
 
     <p class="hint">
-      Scroll to move through time, drag to move anywhere, click a robot to see what it took. The Abilities and Ideas buttons add the rest of the tree. Dashed means not solved yet.
+      Scroll to move through time, drag to move anywhere, click a robot to see what it took. The Abilities and Ideas buttons show or hide those cards, in the whole tree or in a robot's history. Dashed means not solved yet.
     </p>
   </div>
 </ToyLayout>
@@ -195,7 +195,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   import { arrange, CARD_H, CARD_W, isTechnique, linkPaths } from '../../lib/robotree/geometry';
   import { layout, leadingTo, sourcesMap, subtree, type Subtree } from '../../lib/robotree/layout';
 
-  const STATE_KEY = 'robotree-view-22';
+  const STATE_KEY = 'robotree-view-23';
   const MIN_ZOOM = 0.1; // as far out as the buttons go; cards are unreadable well before
   const READABLE_ZOOM = 1; // automatic framing never goes below this
   const START_ZOOM = 1.3; // card names at about 15px
@@ -231,11 +231,16 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   let root: string | null = null;
   // The histories to step back through, after opening an earlier robot from a later one's.
   let trail: string[] = [];
-  let showIdeas = false;
-  let showAbilities = true;
-  // Robots always show; abilities (and the goal) and ideas are layers.
+  // Robots always show; abilities (and the goal) and ideas are layers. The whole
+  // tree and a robot's history each keep their own: a history starts with both.
+  const layers = { tree: { ideas: false, abilities: true }, history: { ideas: true, abilities: true } };
+  const shown = () => (root ? layers.history : layers.tree);
   const inLayers = (id: string) =>
-    byId.get(id)!.status === 'robot' || (technique(id) ? showIdeas : showAbilities);
+    byId.get(id)!.status === 'robot' || (technique(id) ? shown().ideas : shown().abilities);
+  function syncButtons() {
+    allButton.setAttribute('aria-pressed', String(shown().ideas));
+    abilitiesButton.setAttribute('aria-pressed', String(shown().abilities));
+  }
   let overview: { x: number; y: number; k: number } | null = null; // to go back to
   let fitFrom: { x: number; y: number; k: number } | null = null; // the view before Fit
 
@@ -277,7 +282,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
       chip.type = 'button';
       chip.addEventListener('click', () => {
         select(id);
-        if (showIdeas || technique(id)) reveal(id);
+        if (technique(id)) reveal(id);
       });
       row.append(chip);
     }
@@ -402,15 +407,15 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   const history = (id: string) => tree_(id).nodes;
   // The arrows shown when something is open; null shows every arrow between shown cards.
   function openLinks(): Set<string> | null {
-    if (showIdeas || (!root && !selected)) return null;
+    if (!root && !selected) return null;
     const open = new Set(root ? tree_(root).links : []);
     if (selected && !(root && history(root).has(selected))) for (const l of tree_(selected).links) open.add(l);
     return open;
   }
 
   function visibleTechs() {
-    if (showIdeas || (!root && !selected)) return new Set([...byId.keys()].filter(inLayers));
-    const open = root ? history(root) : new Set<string>();
+    if (!root && !selected) return new Set([...byId.keys()].filter(inLayers));
+    const open = new Set(root ? [...history(root)].filter(inLayers) : []);
     if (selected && !open.has(selected)) for (const id of history(selected)) open.add(id);
     return open;
   }
@@ -490,7 +495,8 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   function framing(id: string) {
     const w = viewport.clientWidth;
     const h = viewport.clientHeight;
-    const left = Math.min(...[...history(id)].map((i) => cards.get(i)!.offsetLeft));
+    const shownCards = [...history(id)].map((i) => cards.get(i)!).filter((c) => !c.classList.contains('gone'));
+    const left = Math.min(...shownCards.map((c) => c.offsetLeft));
     const right = cards.get(id)!.offsetLeft + CARD_W;
     const k = clamp(Math.min(w / (right - left + 140), h / treeH), READABLE_ZOOM, START_ZOOM);
     const fits = (right - left + 140) * k <= w;
@@ -566,7 +572,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     const wasOpen = root !== null;
     const anchor = id ?? root; // stays put on screen while the rest rearranges
     const previous = view;
-    const inside = !showIdeas && id !== null && root !== null && history(root).has(id);
+    const inside = id !== null && root !== null && history(root).has(id) && inLayers(id);
     if (!id) {
       root = null;
       trail = [];
@@ -579,12 +585,13 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
       trail = [];
     } // Any other card inside an open history only shows its details.
     selected = id;
+    syncButtons();
     stopAnimation();
     showDetails(id);
     const changed = rearrange(visibleTechs(), anchor);
 
     // Inside an open history, trace back along its own arrows only.
-    const trace = !id ? null : !showIdeas && root && history(root).has(id) ? leadingTo(id, tree_(root)) : tree_(id);
+    const trace = !id ? null : root && history(root).has(id) ? leadingTo(id, tree_(root)) : tree_(id);
     const chain = trace?.nodes ?? new Set<string>();
     tree.classList.toggle('tracing', id !== null);
     map.classList.toggle('tracing', id !== null);
@@ -604,7 +611,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
     // the cards change, go straight there and fade the new picture in.
     const go = changed ? setView : animateTo;
     if (move && changed) tree.animate([{ opacity: 0 }, { opacity: 1 }], 220);
-    if (move && !showIdeas) {
+    if (move) {
       if (id && id === root) {
         if (!wasOpen) overview = previous;
         go(framing(id));
@@ -614,7 +621,7 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
       }
     }
     // The panel may have pushed the clicked card out of view.
-    if (move && id && (showIdeas || id !== root)) {
+    if (move && id && id !== root) {
       const right = view.x + (cards.get(id)!.offsetLeft + CARD_W) * view.k;
       if (right > viewport.clientWidth) reveal(id);
     }
@@ -695,21 +702,19 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
       );
       return animateTo({ x: (viewport.clientWidth - treeW * k) / 2, y: (viewport.clientHeight - treeH * k) / 2, k });
     }
-    if (action === 'reset') return animateTo(root && !showIdeas ? framing(root) : homeView());
+    if (action === 'reset') return animateTo(root ? framing(root) : homeView());
     animateTo(
       zoomed(viewport.clientWidth / 2, viewport.clientHeight / 2, action === 'in' ? 1.4 : 1 / 1.4),
     );
   });
 
   abilitiesButton.addEventListener('click', () => {
-    showAbilities = !showAbilities;
-    abilitiesButton.setAttribute('aria-pressed', String(showAbilities));
+    shown().abilities = !shown().abilities;
     select(selected);
   });
 
   allButton.addEventListener('click', () => {
-    showIdeas = !showIdeas;
-    allButton.setAttribute('aria-pressed', String(showIdeas));
+    shown().ideas = !shown().ideas;
     select(selected);
   });
 
@@ -766,23 +771,19 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
   // beginning of the timeline.
   window.addEventListener('pagehide', () => {
     try {
-      sessionStorage.setItem(STATE_KEY, JSON.stringify({ view, selected, root, showIdeas, showAbilities }));
+      sessionStorage.setItem(STATE_KEY, JSON.stringify({ view, selected, root, layers }));
     } catch {}
   });
   let saved: {
     view: typeof view;
     selected: string | null;
     root: string | null;
-    showIdeas: boolean;
-    showAbilities: boolean;
+    layers: typeof layers;
   } | null = null;
   try {
     saved = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? 'null');
   } catch {}
-  showIdeas = saved?.showIdeas ?? false;
-  allButton.setAttribute('aria-pressed', String(showIdeas));
-  showAbilities = saved?.showAbilities ?? true;
-  abilitiesButton.setAttribute('aria-pressed', String(showAbilities));
+  if (saved?.layers) Object.assign(layers, saved.layers);
   if (saved?.root && byId.has(saved.root)) root = saved.root;
   select(saved?.selected && byId.has(saved.selected) ? saved.selected : null, false);
   setView(saved?.view ?? homeView());
