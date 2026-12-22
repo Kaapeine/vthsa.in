@@ -494,7 +494,8 @@ export const TECHS: Tech[] = [
       'A marker does two jobs. Its code says which marker it is, and where it appears in the picture says how the camera is placed relative to it.',
       'If you already know where each marker is, reading one tells the robot where it is. It needs no map of walls and furniture to match against, and small errors do not build up, because every new marker gives a fresh fix.',
       'Kiva put one every metre on the warehouse floor. Changing the building was simpler than making the robot understand it.',
-    ], stillHard: 'It only works where someone has put markers, and they have to stay clean and in place.' },
+    ], stillHard: 'It only works where someone has put markers, and they have to stay clean and in place.',
+    image: { src: '/robotree/markers.png', thumb: '/robotree/thumbs/markers.webp', width: 960, height: 686, alt: 'A black and white chessboard with a small square ArUco marker in each white square.', caption: 'A ChArUco board, used to calibrate cameras. Each marker says which square it is in, and the chessboard corners give exact positions.', credit: 'Made with OpenCV for this page', license: 'Public domain', source: 'https://docs.opencv.org/4.x/df/d4a/tutorial_charuco_detection.html' } },
   { id: 'camgeo', name: 'Multi-view geometry', lane: 'Perception', year: 1981, needs: [], about: 'How 3D points project into cameras, and how several views of a scene constrain each other.' },
   { id: 'features', name: 'Image features', lane: 'Perception', year: 1999, needs: [], about: 'Finds points that can be recognised again from another viewpoint. SIFT and ORB are designed by hand; SuperPoint is learned.' },
   { id: 'filters', name: 'Kalman and particle filters', lane: 'Perception', year: 1960, needs: ['estimation'], about: 'Track a changing state over time, weighting a motion model against noisy measurements.', story: [
