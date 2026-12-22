@@ -192,15 +192,26 @@ export function layout(techs: Tech[]) {
       col += Math.min(byYear, span.cols - 1 - after(t));
     }
     for (const need of needsOf(t)) col = Math.max(col, column(need) + 1);
-    // Robots keep their dates in order: none sits left of an earlier one.
-    if (t.status === 'robot')
-      for (const r of techs)
-        if (r.status === 'robot' && eraOf(r) === era && r.year! < t.year!) col = Math.max(col, column(r));
     cols.set(t.id, col);
     return col;
   }
   techs.forEach(before); // throws on unknown ids and cycles
   techs.forEach(column);
+  // Robots keep their dates in order within a decade: a robot never sits left of an
+  // earlier one, and robots from the same year share a column. Done in date order,
+  // so a robot that follows another moves along with it.
+  const robots = techs.filter((t) => t.status === 'robot' && t.year !== undefined);
+  const byYear = [...new Set(robots.map((t) => t.year!))].sort((a, b) => a - b);
+  const reached = new Map<number, number>(); // era -> column of the latest year so far
+  for (const year of byYear) {
+    const group = robots.filter((t) => t.year === year);
+    const era = eraOf(group[0]);
+    const placeOf = (t: Tech) =>
+      Math.max(cols.get(t.id)!, ...needsOf(t).map((n) => cols.get(n.id)! + 1));
+    const col = Math.max(reached.get(era) ?? 0, ...group.map(placeOf));
+    for (const t of group) cols.set(t.id, col);
+    reached.set(era, col);
+  }
 
   const placed = new Map<string, Placed>();
   const lanes: { name: string; row: number; rows: number }[] = [];
