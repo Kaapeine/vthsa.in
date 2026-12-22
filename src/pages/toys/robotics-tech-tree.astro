@@ -538,6 +538,11 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
       el('p', '', tech.about),
       ...(tech.story ?? []).map((text) => el('p', '', text)),
     );
+    if (tech.stillHard) {
+      const hard = el('p', 'hard', '');
+      hard.append(el('strong', '', 'Still hard: '), tech.stillHard);
+      details.append(hard);
+    }
     if (tech.algorithms) {
       const row = el('div', 'chips', '');
       row.append(el('span', 'chips-label', 'Algorithms'));
@@ -548,11 +553,6 @@ const pillsFor = (algorithms: NonNullable<(typeof TECHS)[number]['algorithms']>)
         row.append(open);
       });
       details.append(row);
-    }
-    if (tech.stillHard) {
-      const hard = el('p', 'hard', '');
-      hard.append(el('strong', '', 'Still hard: '), tech.stillHard);
-      details.append(hard);
     }
     if (!technique(id)) {
       const techniques = [...history(id)]
