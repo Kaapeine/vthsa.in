@@ -192,6 +192,10 @@ export function layout(techs: Tech[]) {
       col += Math.min(byYear, span.cols - 1 - after(t));
     }
     for (const need of needsOf(t)) col = Math.max(col, column(need) + 1);
+    // Robots keep their dates in order: none sits left of an earlier one.
+    if (t.status === 'robot')
+      for (const r of techs)
+        if (r.status === 'robot' && eraOf(r) === era && r.year! < t.year!) col = Math.max(col, column(r));
     cols.set(t.id, col);
     return col;
   }
